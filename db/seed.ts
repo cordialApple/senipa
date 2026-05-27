@@ -1,13 +1,29 @@
 import "dotenv/config";
 import bcrypt from 'bcryptjs';
-import { neon } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-http';
+import { eq } from 'drizzle-orm';
+import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from './schema.ts';
 
-// Standalone script — does not reuse the global db singleton
+// Standalone script — does not reuse the global db singleton.
+// Driver is selected by env so the same synthetic-data strategy can run
+// against a managed Neon database (default) or a plain Postgres in CI
+// (set DB_DRIVER=pg), where no Neon secret is available.
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
-const sql = neon(process.env.DATABASE_URL);
-const db = drizzle(sql, { schema });
+
+async function makeDb(): Promise<{ db: NodePgDatabase<typeof schema>; close: () => Promise<void> }> {
+  if (process.env.DB_DRIVER === 'pg') {
+    const pg = (await import('pg')).default;
+    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+    return { db: drizzlePg(pool, { schema }), close: () => pool.end() };
+  }
+  const { neon } = await import('@neondatabase/serverless');
+  const { drizzle } = await import('drizzle-orm/neon-http');
+  const sql = neon(process.env.DATABASE_URL!);
+  return {
+    db: drizzle(sql, { schema }) as unknown as NodePgDatabase<typeof schema>,
+    close: async () => {},
+  };
+}
 
 const sevenDaysFromNow = (): Date => {
   const d = new Date();
@@ -64,8 +80,7 @@ const DEMO_MARKETS: Array<typeof schema.markets.$inferInsert> = [
   },
 ];
 
-async function seed() {
-
+async function seed(db: NodePgDatabase<typeof schema>) {
   const passwordHash = await bcrypt.hash('admin123', 12);
 
   const [admin] = await db
@@ -81,17 +96,30 @@ async function seed() {
     })
     .returning({ id: schema.users.id });
 
+  // markets has no unique constraint on title, so onConflictDoNothing would
+  // insert duplicates on re-seed; guard by title to keep the seed idempotent.
   for (const market of DEMO_MARKETS) {
-    await db
-      .insert(schema.markets)
-      .values({ ...market, created_by_admin: admin.id })
-      .onConflictDoNothing();
+    const existing = await db
+      .select({ id: schema.markets.id })
+      .from(schema.markets)
+      .where(eq(schema.markets.title, market.title))
+      .limit(1);
+    if (existing.length === 0) {
+      await db.insert(schema.markets).values({ ...market, created_by_admin: admin.id });
+    }
   }
 
   console.log('Seed complete. Admin:', admin.id);
 }
 
-seed().catch((err) => {
+(async () => {
+  const { db, close } = await makeDb();
+  try {
+    await seed(db);
+  } finally {
+    await close();
+  }
+})().catch((err) => {
   console.error(err);
   process.exit(1);
 });
