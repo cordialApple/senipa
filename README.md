@@ -101,7 +101,60 @@ DATABASE_URL=<production-url> npm run db:migrate
 
 ### Database driver
 
-The app uses the **Neon serverless driver** by default, which is correct for Vercel deployments. If you are connecting to a conventional Postgres instance (e.g. in CI or a self-hosted environment), set `DB_DRIVER=pg` — this applies to the seed script only; the runtime app always uses the Neon driver.
+The app uses the **Neon serverless driver** by default, which is correct for Vercel deployments. If you are connecting to a conventional Postgres instance (e.g. in CI, a self-hosted environment, or the offline demo), set `DB_DRIVER=pg` — this now switches **both** the runtime app and the seed script to use `node-postgres` (`pg` package). The seed script has supported `DB_DRIVER=pg` since an earlier change; `db/index.ts` now honours it too.
+
+---
+
+---
+
+## Offline demo (no Neon account required)
+
+Run the full platform locally against a Dockerised Postgres instance — no Neon cloud connection needed.
+
+### Prerequisites
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (includes `docker compose`)
+- Node.js 18+
+
+### One-command startup
+
+```bash
+npm run demo
+```
+
+This single command:
+1. Starts a `postgres:16` container via `docker compose up -d` and waits until it is healthy.
+2. Runs `db:migrate` to apply all Drizzle migrations.
+3. Runs `db:seed` to populate demo data.
+4. Launches `next dev` on `http://localhost:3000`.
+
+All environment variables are loaded from `.env.demo` (committed; no real secrets).
+
+### Seeded credentials
+
+| Role  | Email           | Password   |
+|-------|-----------------|------------|
+| Admin | admin@demo.com  | admin123   |
+
+> These credentials are for local demo use only. Do not use them in production.
+
+### Individual steps
+
+```bash
+npm run demo:up      # start the Postgres container and wait for it to be healthy
+npm run demo:setup   # migrate + seed (requires the container to already be up)
+npm run demo:down    # stop and remove the container (data volume is preserved)
+```
+
+To also destroy the data volume:
+
+```bash
+docker compose down -v
+```
+
+### How it works
+
+`.env.demo` sets `DB_DRIVER=pg`, which switches both the runtime Drizzle client (`db/index.ts`) and the seed script from the Neon serverless WebSocket driver to `node-postgres`. The offline stack is therefore a faithful replica of the Neon-backed production path — all interactive transactions (`db.transaction`) work identically.
 
 ---
 

@@ -12,7 +12,11 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
-    "db:seed": "tsx db/seed.ts"
+    "db:seed": "tsx db/seed.ts",
+    "demo:up": "node scripts/demo.mjs up",
+    "demo:setup": "node scripts/demo.mjs setup",
+    "demo": "node scripts/demo.mjs all",
+    "demo:down": "node scripts/demo.mjs down"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
