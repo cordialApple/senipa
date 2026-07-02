@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import { computeVolumeSegments } from '@/lib/volumeFlow';
 import { MARKET_CATEGORIES, type MarketCategory } from '@/lib/categories';
+import Skeleton, { ErrorState } from '@/components/Skeleton';
 
 function authHeader() {
   return { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` };
@@ -79,6 +80,8 @@ export default function MarketsPage() {
   const [balance, setBalance] = useState<number>(0);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   // Category filter — null means "All".
   const [selectedCategory, setSelectedCategory] = useState<MarketCategory | null>(null);
@@ -91,13 +94,29 @@ export default function MarketsPage() {
   // always reads the latest value without needing to re-register.
   const modalMarketIdRef = useRef<string | null>(null);
 
+  function loadData() {
+    setLoadError(false);
+    setLoading(true);
+    Promise.all([
+      fetch('/api/markets', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('markets');
+        return r.json();
+      }),
+      fetch('/api/account', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('account');
+        return r.json();
+      }),
+    ])
+      .then(([mkts, acc]) => {
+        setMarkets(Array.isArray(mkts) ? mkts : []);
+        setBalance(Number(acc?.current_balance ?? 0));
+      })
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false));
+  }
+
   useEffect(() => {
-    fetch('/api/markets', { headers: authHeader() })
-      .then((r) => r.json())
-      .then(setMarkets);
-    fetch('/api/account', { headers: authHeader() })
-      .then((r) => r.json())
-      .then((a) => setBalance(Number(a.current_balance)));
+    loadData();
   }, []);
 
   // Read initial category from URL on mount (avoids useSearchParams/Suspense).
@@ -239,6 +258,21 @@ export default function MarketsPage() {
       <main style={{ padding: '2rem', maxWidth: '1200px', margin: '0 auto', fontFamily: 'monospace' }}>
         <h1 style={pageHeader}>Markets</h1>
 
+        {loadError && (
+          <ErrorState onRetry={loadData} message="Couldn't load markets. Please try again." />
+        )}
+
+        {loading && !loadError && (
+          <div>
+            <Skeleton width="240px" height="1.6rem" style={{ marginBottom: '1.25rem' }} />
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} height="56px" style={{ marginBottom: '0.5rem' }} />
+            ))}
+          </div>
+        )}
+
+        {!loading && !loadError && (
+        <>
         {/* ── Category filter bar ──────────────────────────────────────── */}
         {activeCategories.length > 0 && (
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
@@ -339,6 +373,8 @@ export default function MarketsPage() {
             })}
           </tbody>
         </table>
+        </>
+        )}
 
         {modal && (
           <div style={overlayStyle} onClick={closeModal}>

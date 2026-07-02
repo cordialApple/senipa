@@ -13,6 +13,7 @@ import {
 } from 'chart.js';
 import gsap from 'gsap';
 import Navbar from '@/components/Navbar';
+import { PageSkeleton, ErrorState } from '@/components/Skeleton';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
 
@@ -58,18 +59,31 @@ const STATUS_COLOR: Record<string, string> = {
 export default function DashboardPage() {
   const [account, setAccount] = useState<Account | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
+  const [error, setError] = useState(false);
   const progressRef = useRef<HTMLDivElement>(null);
   const drawdownRef = useRef<HTMLDivElement>(null);
   const confettiFired = useRef(false);
 
-  useEffect(() => {
+  function loadData() {
+    setError(false);
+    setAccount(null);
     Promise.all([
-      fetch('/api/account', { headers: authHeader() }).then((r) => r.json()),
+      fetch('/api/account', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('account');
+        return r.json();
+      }),
       fetch('/api/positions', { headers: authHeader() }).then((r) => r.json()),
-    ]).then(([acc, pos]) => {
-      setAccount(acc);
-      setPositions(Array.isArray(pos) ? pos : []);
-    });
+    ])
+      .then(([acc, pos]) => {
+        if (!acc || acc.error || acc.current_balance == null) throw new Error('account');
+        setAccount(acc);
+        setPositions(Array.isArray(pos) ? pos : []);
+      })
+      .catch(() => setError(true));
+  }
+
+  useEffect(() => {
+    loadData();
   }, []);
 
   // Animate progress bars on mount
@@ -131,15 +145,19 @@ export default function DashboardPage() {
       ]
     : [];
 
-  if (!account) {
+  if (error) {
     return (
       <>
         <Navbar />
-        <div style={{ padding: '4rem', textAlign: 'center', color: 'var(--muted)', fontFamily: 'monospace' }}>
-          Loading...
-        </div>
+        <main style={{ padding: '2rem', maxWidth: '1200px', margin: '0 auto' }}>
+          <ErrorState onRetry={loadData} message="Couldn't load your account. Check your connection and try again." />
+        </main>
       </>
     );
+  }
+
+  if (!account) {
+    return <PageSkeleton maxWidth="1200px" rows={4} />;
   }
 
   const profit = Number(account.current_balance) - Number(account.starting_balance);

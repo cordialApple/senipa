@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Navbar from '@/components/Navbar';
+import { PageSkeleton, ErrorState } from '@/components/Skeleton';
 import { TIER_RANK, type Tier, type NextTierProgress } from '@/lib/predictorStatus';
 
 function authHeader() {
@@ -84,12 +85,24 @@ function hintFor(s: MeCategoryStat): string | null {
 
 export default function PredictorsPage() {
   const [data, setData] = useState<PredictorsResponse>({ users: [], me: null });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  function loadData() {
+    setError(false);
+    setLoading(true);
+    fetch('/api/predictors', { headers: authHeader() })
+      .then((r) => {
+        if (!r.ok) throw new Error('predictors');
+        return r.json();
+      })
+      .then((d) => setData(d && Array.isArray(d.users) ? d : { users: [], me: null }))
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  }
 
   useEffect(() => {
-    fetch('/api/predictors', { headers: authHeader() })
-      .then((r) => r.json())
-      .then((d) => setData(d && Array.isArray(d.users) ? d : { users: [], me: null }))
-      .catch(() => setData({ users: [], me: null }));
+    loadData();
   }, []);
 
   // Community sort: tier rank desc, then closed_count desc (volume breaks ties).
@@ -107,6 +120,21 @@ export default function PredictorsPage() {
       .filter((c) => c.tier !== 'UNRANKED')
       .sort((a, b) => TIER_RANK[b.tier] - TIER_RANK[a.tier] || b.closed_count - a.closed_count)
       .slice(0, 3);
+  }
+
+  if (loading) {
+    return <PageSkeleton maxWidth="900px" rows={2} />;
+  }
+
+  if (error) {
+    return (
+      <>
+        <Navbar />
+        <main style={{ padding: '2rem', maxWidth: '900px', margin: '0 auto' }}>
+          <ErrorState onRetry={loadData} message="Couldn't load predictor standings. Please try again." />
+        </main>
+      </>
+    );
   }
 
   return (

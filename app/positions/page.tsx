@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Navbar from '@/components/Navbar';
+import { PageSkeleton, ErrorState } from '@/components/Skeleton';
 
 function authHeader() {
   return { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` };
@@ -38,15 +39,28 @@ export default function PositionsPage() {
   const [history, setHistory] = useState<TradeHistoryItem[]>([]);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   function loadData() {
-    fetch('/api/positions', { headers: authHeader() })
-      .then((r) => r.json())
-      .then((data) => setPositions(Array.isArray(data) ? data : []));
-
-    fetch('/api/account/trades', { headers: authHeader() })
-      .then((r) => r.json())
-      .then((data) => setHistory(Array.isArray(data) ? data : []));
+    setLoadError(false);
+    setLoading(true);
+    Promise.all([
+      fetch('/api/positions', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('positions');
+        return r.json();
+      }),
+      fetch('/api/account/trades', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('trades');
+        return r.json();
+      }),
+    ])
+      .then(([pos, hist]) => {
+        setPositions(Array.isArray(pos) ? pos : []);
+        setHistory(Array.isArray(hist) ? hist : []);
+      })
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false));
   }
 
   useEffect(() => {
@@ -75,6 +89,21 @@ export default function PositionsPage() {
   }
 
   const closedTrades = history.filter((t) => t.status === 'CLOSED');
+
+  if (loading) {
+    return <PageSkeleton maxWidth="1000px" rows={4} />;
+  }
+
+  if (loadError) {
+    return (
+      <>
+        <Navbar />
+        <main style={{ padding: '2rem', maxWidth: '1000px', margin: '0 auto' }}>
+          <ErrorState onRetry={loadData} message="Couldn't load your positions. Please try again." />
+        </main>
+      </>
+    );
+  }
 
   return (
     <>
