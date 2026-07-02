@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit
+      - run: npm test
       - name: Build
         # Dummy values: the app reads env lazily at request time, so the build
         # never connects to a database and no real secrets are required.

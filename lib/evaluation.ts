@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { accounts } from '@/db/schema';
+import { evaluateAccountStatus } from '@/lib/evaluation-logic';
 
 export async function checkEvaluation(userId: string): Promise<void> {
   const [account] = await db
@@ -13,36 +14,20 @@ export async function checkEvaluation(userId: string): Promise<void> {
   // Terminal states are irreversible
   if (account.account_status !== 'EVALUATION') return;
 
-  const currentBalance = Number(account.current_balance);
-  const startingBalance = Number(account.starting_balance);
-  const peakBalance = Number(account.peak_balance);
-  const currentDrawdown = Number(account.current_drawdown);
-  const maxDrawdown = Number(account.max_drawdown);
-  const profitTarget = Number(account.profit_target);
+  const newStatus = evaluateAccountStatus({
+    currentBalance: Number(account.current_balance),
+    startingBalance: Number(account.starting_balance),
+    currentDrawdown: Number(account.current_drawdown),
+    maxDrawdown: Number(account.max_drawdown),
+    profitTarget: Number(account.profit_target),
+    tradesTaken: account.trades_taken,
+    minTradesRequired: account.min_trades_required,
+  });
 
-  // FAIL — check in order; first condition wins
-  if (currentDrawdown > maxDrawdown) {
+  if (newStatus !== 'EVALUATION') {
     await db
       .update(accounts)
-      .set({ account_status: 'FAILED' })
-      .where(eq(accounts.user_id, userId));
-    return;
-  }
-
-  if (currentBalance < startingBalance - maxDrawdown) {
-    await db
-      .update(accounts)
-      .set({ account_status: 'FAILED' })
-      .where(eq(accounts.user_id, userId));
-    return;
-  }
-
-  // PASS — only reached if neither FAIL condition triggered
-  const profit = currentBalance - startingBalance;
-  if (profit >= profitTarget && account.trades_taken >= account.min_trades_required) {
-    await db
-      .update(accounts)
-      .set({ account_status: 'FUNDED' })
+      .set({ account_status: newStatus })
       .where(eq(accounts.user_id, userId));
   }
 }
