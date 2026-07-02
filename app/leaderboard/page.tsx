@@ -59,7 +59,7 @@ export default function LeaderboardPage() {
                   <td style={{ ...tdStyle, color: Number(r.totalProfit ?? 0) >= 0 ? 'var(--green)' : 'var(--red)' }}>
                     {Number(r.totalProfit ?? 0) >= 0 ? '+' : ''}${Number(r.totalProfit ?? 0).toFixed(2)}
                   </td>
-                  <td style={tdStyle}>{(Number(r.winRate ?? 0) * 100).toFixed(1)}%</td>
+                  <td style={tdStyle}>{r.winRate == null ? '—' : `${(Number(r.winRate) * 100).toFixed(1)}%`}</td>
                   <td style={tdStyle}>{r.totalTrades}</td>
                   <td style={tdStyle}>
                     <span style={{

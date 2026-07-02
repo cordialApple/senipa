@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { users, accounts, performanceStats } from '@/db/schema';
 import { signToken } from '@/lib/jwt';
+import { recomputeAllRanks } from '@/lib/leaderboard';
 
 const signupSchema = z.object({
   email: z.string().email(),
@@ -57,6 +58,9 @@ export async function POST(request: NextRequest) {
 
       return user;
     });
+
+    // Assign ranks immediately so the new trader appears on the leaderboard
+    await recomputeAllRanks();
 
     const token = await signToken({ userId: result.id, email: result.email, role: result.role });
     return NextResponse.json({ token }, { status: 201 });

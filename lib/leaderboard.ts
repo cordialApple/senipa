@@ -1,6 +1,37 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { accounts, performanceStats, trades } from '@/db/schema';
+import { rankComparator } from '@/lib/rank';
+
+export { rankComparator } from '@/lib/rank';
+
+/**
+ * Fetch every performanceStats row, sort with rankComparator, and write
+ * the resulting 1-based rank back to every row in a single transaction.
+ * Called after signup, after admin reset, and after any trade settlement.
+ */
+export async function recomputeAllRanks(): Promise<void> {
+  const allStats = await db
+    .select({
+      userId: performanceStats.user_id,
+      totalProfit: performanceStats.total_profit,
+      winRate: performanceStats.win_rate,
+    })
+    .from(performanceStats);
+
+  if (allStats.length === 0) return;
+
+  const ranked = [...allStats].sort(rankComparator);
+
+  await db.transaction(async (tx) => {
+    for (const [i, row] of ranked.entries()) {
+      await tx
+        .update(performanceStats)
+        .set({ leaderboard_rank: i + 1 })
+        .where(eq(performanceStats.user_id, row.userId));
+    }
+  });
+}
 
 export async function updateLeaderboard(userId: string): Promise<void> {
   const closedTrades = await db
@@ -42,26 +73,5 @@ export async function updateLeaderboard(userId: string): Promise<void> {
     });
 
   // Full rank recomputation — fetch all rows, sort in JS, update every row in one transaction
-  const allStats = await db
-    .select({
-      userId: performanceStats.user_id,
-      totalProfit: performanceStats.total_profit,
-      winRate: performanceStats.win_rate,
-    })
-    .from(performanceStats);
-
-  const ranked = [...allStats].sort((a, b) => {
-    const profitDiff = Number(b.totalProfit) - Number(a.totalProfit);
-    if (profitDiff !== 0) return profitDiff;
-    return Number(b.winRate) - Number(a.winRate);
-  });
-
-  await db.transaction(async (tx) => {
-    for (const [i, row] of ranked.entries()) {
-      await tx
-        .update(performanceStats)
-        .set({ leaderboard_rank: i + 1 })
-        .where(eq(performanceStats.user_id, row.userId));
-    }
-  });
+  await recomputeAllRanks();
 }

@@ -3,6 +3,7 @@ import { eq, ne } from 'drizzle-orm';
 import { db } from '@/db';
 import { accounts, performanceStats, trades, users } from '@/db/schema';
 import { requireAdmin } from '@/lib/auth';
+import { recomputeAllRanks } from '@/lib/leaderboard';
 
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request);
@@ -45,6 +46,9 @@ export async function POST(request: NextRequest) {
         .where(eq(performanceStats.user_id, user_id));
     }
   });
+
+  // Re-rank all traders so no one is left with null rank after reset
+  await recomputeAllRanks();
 
   return NextResponse.json({ reset: true, accountsReset: traderAccounts.length });
 }
