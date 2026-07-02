@@ -62,8 +62,18 @@ export async function POST(request: NextRequest) {
     const token = await signToken({ userId: result.id, email: result.email, role: result.role });
     return NextResponse.json({ token }, { status: 201 });
   } catch (err: unknown) {
-    // Unique violation → duplicate email
-    if (err instanceof Error && err.message.includes('unique')) {
+    // Unique violation → duplicate email. Drivers surface this differently: the
+    // Neon driver puts "unique" in err.message, while node-postgres wrapped by
+    // Drizzle reports "Failed query: ..." and carries the original constraint
+    // error (with "unique") on err.cause. Inspect the whole chain so the 409 is
+    // returned regardless of DB_DRIVER.
+    const chain: string[] = [];
+    let cur: unknown = err;
+    while (cur instanceof Error) {
+      chain.push(cur.message);
+      cur = cur.cause;
+    }
+    if (chain.some((m) => m.includes('unique'))) {
       return NextResponse.json({ error: 'Email already registered' }, { status: 409 });
     }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

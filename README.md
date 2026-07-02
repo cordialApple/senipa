@@ -156,6 +156,17 @@ docker compose down -v
 
 `.env.demo` sets `DB_DRIVER=pg`, which switches both the runtime Drizzle client (`db/index.ts`) and the seed script from the Neon serverless WebSocket driver to `node-postgres`. The offline stack is therefore a faithful replica of the Neon-backed production path — all interactive transactions (`db.transaction`) work identically.
 
+### Integration tests (flow-level contract)
+
+The `tests-integration/` suite drives the **real** Next.js route handlers against a **real** local Postgres, encoding the behavioral contract of the trading flow (signup → trading → close → settlement → evaluation → funding → admin). It runs separately from the unit tests (`npm test`) and needs the demo database up first:
+
+```bash
+npm run demo:up          # start Postgres (idempotent)
+npm run test:integration # migrate is applied automatically by the suite setup
+```
+
+The suite migrates and truncates the database itself before running, so it is safe to re-run. `DATABASE_URL` defaults to the compose URL but is overridable (CI points it at its own service container).
+
 ---
 
 ## Project structure
