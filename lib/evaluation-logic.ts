@@ -26,3 +26,25 @@ export function evaluateAccountStatus(params: {
 
   return 'EVALUATION';
 }
+
+/**
+ * Guard for the funded-account lifecycle: a funded_accounts row should only be
+ * created on the transition into FUNDED. Kept pure so it can be unit-tested
+ * without a database.
+ */
+export function shouldCreateFundedRecord(
+  newStatus: 'FAILED' | 'FUNDED' | 'EVALUATION',
+): boolean {
+  return newStatus === 'FUNDED';
+}
+
+/**
+ * Profit captured at the moment of passing evaluation. Snapshotted onto the
+ * funded_accounts row so later balance changes don't rewrite the pass profit.
+ */
+export function computeEvaluationProfit(
+  currentBalance: number,
+  startingBalance: number,
+): number {
+  return currentBalance - startingBalance;
+}

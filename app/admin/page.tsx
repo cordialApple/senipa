@@ -27,10 +27,21 @@ interface TradeRow {
   created_at: string;
 }
 
+interface FundedRow {
+  id: string;
+  user_email: string | null;
+  funded_at: string;
+  evaluation_profit: string;
+  profit_split_pct: string;
+  status: string;
+  current_balance: string | null;
+}
+
 export default function AdminPage() {
   const router = useRouter();
   const [markets, setMarkets] = useState<Market[]>([]);
   const [allTrades, setAllTrades] = useState<TradeRow[]>([]);
+  const [funded, setFunded] = useState<FundedRow[]>([]);
   const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
   const [createForm, setCreateForm] = useState({ title: '', description: '', current_price: '', expiration_date: '' });
   const [feedback, setFeedback] = useState('');
@@ -62,6 +73,9 @@ export default function AdminPage() {
     fetch('/api/admin/trades', { headers: authHeader() })
       .then((r) => r.json())
       .then((data) => setAllTrades(Array.isArray(data) ? data : []));
+    fetch('/api/admin/funded', { headers: authHeader() })
+      .then((r) => r.json())
+      .then((data) => setFunded(Array.isArray(data) ? data : []));
   }
 
   async function createMarket(e: React.FormEvent) {
@@ -200,6 +214,42 @@ export default function AdminPage() {
                         <button onClick={() => resolve(m.id, 'YES')} style={{ ...btnBase, border: '1px solid var(--green)', color: 'var(--green)' }}>YES</button>
                         <button onClick={() => resolve(m.id, 'NO')} style={{ ...btnBase, border: '1px solid var(--red)', color: 'var(--red)' }}>NO</button>
                       </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        {/* Funded traders */}
+        <section style={{ ...cardStyle, marginBottom: '2rem' }}>
+          <h2 style={sectionHeader}>Funded Traders</h2>
+          {funded.length === 0 ? (
+            <p style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>No funded traders yet.</p>
+          ) : (
+            <table style={tableStyle}>
+              <thead>
+                <tr>
+                  {['User', 'Funded', 'Eval Profit', 'Split', 'Balance', 'Status'].map((h) => (
+                    <th key={h} style={thStyle}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {funded.map((f) => (
+                  <tr key={f.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ ...tdStyle, color: 'var(--muted)' }}>{f.user_email ?? '—'}</td>
+                    <td style={tdStyle}>{f.funded_at ? new Date(f.funded_at).toLocaleDateString() : '—'}</td>
+                    <td style={{ ...tdStyle, color: Number(f.evaluation_profit) >= 0 ? 'var(--green)' : 'var(--red)' }}>
+                      {`${Number(f.evaluation_profit) >= 0 ? '+' : ''}$${Number(f.evaluation_profit).toFixed(2)}`}
+                    </td>
+                    <td style={tdStyle}>{`${(Number(f.profit_split_pct) * 100).toFixed(0)}%`}</td>
+                    <td style={{ ...tdStyle, color: 'var(--accent)' }}>
+                      {f.current_balance == null ? '—' : `$${Number(f.current_balance).toFixed(2)}`}
+                    </td>
+                    <td style={{ ...tdStyle, color: f.status === 'ACTIVE' ? 'var(--green)' : 'var(--yellow)' }}>
+                      {f.status}
                     </td>
                   </tr>
                 ))}

@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { evaluateAccountStatus } from '../lib/evaluation-logic';
+import {
+  computeEvaluationProfit,
+  evaluateAccountStatus,
+  shouldCreateFundedRecord,
+} from '../lib/evaluation-logic';
 
 const base = {
   startingBalance: 10_000,
@@ -122,5 +126,26 @@ describe('evaluateAccountStatus — FAILED', () => {
         tradesTaken: 10,
       }),
     ).toBe('FAILED');
+  });
+});
+
+describe('shouldCreateFundedRecord — funded lifecycle guard', () => {
+  it('creates a funded record only on the FUNDED transition', () => {
+    expect(shouldCreateFundedRecord('FUNDED')).toBe(true);
+  });
+
+  it('does not create a funded record for FAILED or still-EVALUATION', () => {
+    expect(shouldCreateFundedRecord('FAILED')).toBe(false);
+    expect(shouldCreateFundedRecord('EVALUATION')).toBe(false);
+  });
+});
+
+describe('computeEvaluationProfit — pass-moment profit snapshot', () => {
+  it('is the balance above starting balance', () => {
+    expect(computeEvaluationProfit(10_800, 10_000)).toBe(800);
+  });
+
+  it('can be negative if balance is below starting balance', () => {
+    expect(computeEvaluationProfit(9_500, 10_000)).toBe(-500);
   });
 });
