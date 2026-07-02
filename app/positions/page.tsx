@@ -10,6 +10,7 @@ function authHeader() {
 interface Position {
   id: string;
   market_id: string;
+  market_title: string;
   position_type: 'YES' | 'NO';
   entry_price: string;
   quantity: string;
@@ -18,14 +19,35 @@ interface Position {
   created_at: string;
 }
 
+interface TradeHistoryItem {
+  id: string;
+  market_id: string;
+  market_title: string;
+  position_type: 'YES' | 'NO';
+  entry_price: string;
+  quantity: string;
+  status: 'OPEN' | 'CLOSED';
+  realized_pnl: string | null;
+  unrealized_pnl: number | null;
+  created_at: string;
+  closed_at: string | null;
+}
+
 export default function PositionsPage() {
   const [positions, setPositions] = useState<Position[]>([]);
+  const [history, setHistory] = useState<TradeHistoryItem[]>([]);
 
   useEffect(() => {
     fetch('/api/positions', { headers: authHeader() })
       .then((r) => r.json())
       .then((data) => setPositions(Array.isArray(data) ? data : []));
+
+    fetch('/api/account/trades', { headers: authHeader() })
+      .then((r) => r.json())
+      .then((data) => setHistory(Array.isArray(data) ? data : []));
   }, []);
+
+  const closedTrades = history.filter((t) => t.status === 'CLOSED');
 
   return (
     <>
@@ -47,7 +69,7 @@ export default function PositionsPage() {
             <tbody>
               {positions.map((p) => (
                 <tr key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={tdStyle}>{p.market_id.slice(0, 8)}…</td>
+                  <td style={tdStyle}>{p.market_title}</td>
                   <td style={{ ...tdStyle, color: p.position_type === 'YES' ? 'var(--green)' : 'var(--red)' }}>
                     {p.position_type}
                   </td>
@@ -61,6 +83,43 @@ export default function PositionsPage() {
                   </td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        )}
+
+        <h1 style={{ ...pageHeader, marginTop: '3rem' }}>Trade History</h1>
+
+        {closedTrades.length === 0 ? (
+          <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>No closed trades yet.</p>
+        ) : (
+          <table style={tableStyle}>
+            <thead>
+              <tr>
+                {['Market', 'Side', 'Entry Price', 'Quantity', 'Realized PnL', 'Closed'].map((h) => (
+                  <th key={h} style={thStyle}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {closedTrades.map((t) => {
+                const pnl = Number(t.realized_pnl ?? 0);
+                return (
+                  <tr key={t.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={tdStyle}>{t.market_title}</td>
+                    <td style={{ ...tdStyle, color: t.position_type === 'YES' ? 'var(--green)' : 'var(--red)' }}>
+                      {t.position_type}
+                    </td>
+                    <td style={tdStyle}>{Number(t.entry_price).toFixed(4)}</td>
+                    <td style={tdStyle}>{Number(t.quantity).toFixed(4)}</td>
+                    <td style={{ ...tdStyle, color: pnl >= 0 ? 'var(--green)' : 'var(--red)' }}>
+                      {pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}
+                    </td>
+                    <td style={{ ...tdStyle, color: 'var(--muted)' }}>
+                      {t.closed_at ? new Date(t.closed_at).toLocaleString() : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
