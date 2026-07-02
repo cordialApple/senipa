@@ -20,6 +20,11 @@ function authHeader() {
   return { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` };
 }
 
+interface ClosedTrade {
+  realized_pnl: string | null;
+  closed_at: string | null;
+}
+
 interface Account {
   current_balance: string;
   starting_balance: string;
@@ -30,6 +35,7 @@ interface Account {
   account_status: 'EVALUATION' | 'FUNDED' | 'FAILED';
   min_trades_required: number;
   trades_taken: number;
+  closed_trades: ClosedTrade[];
 }
 
 interface Position {
@@ -107,9 +113,10 @@ export default function DashboardPage() {
     }
   }
 
-  // Equity curve: closed positions sorted by closed_at, prepend starting balance
-  const closedSorted = [...positions]
-    .filter((p) => p.status === 'CLOSED' && p.closed_at)
+  // Equity curve: closed trades sorted by closed_at, prepend starting balance.
+  // realized_pnl is the correct PnL source for closed trades (unrealized only applies to open ones).
+  const closedSorted = [...(account?.closed_trades ?? [])]
+    .filter((t) => t.closed_at)
     .sort((a, b) => new Date(a.closed_at!).getTime() - new Date(b.closed_at!).getTime());
 
   const hasEquityData = closedSorted.length > 0;
@@ -117,9 +124,9 @@ export default function DashboardPage() {
   const equityPoints = hasEquityData
     ? [
         { label: 'Start', value: runningBalance },
-        ...closedSorted.map((p) => {
-          runningBalance += Number(p.unrealized_pnl); // realized for closed
-          return { label: new Date(p.closed_at!).toLocaleDateString(), value: runningBalance };
+        ...closedSorted.map((t) => {
+          runningBalance += Number(t.realized_pnl ?? 0);
+          return { label: new Date(t.closed_at!).toLocaleDateString(), value: runningBalance };
         }),
       ]
     : [];
