@@ -30,7 +30,7 @@ export default function Navbar() {
     { href: '/dashboard', label: 'Dashboard' },
     { href: '/markets', label: 'Markets' },
     { href: '/positions', label: 'Positions' },
-    { href: '/leaderboard', label: 'Leaderboard' },
+    { href: '/leaderboard', label: 'Predictors' },
     ...(role === 'ADMIN' ? [{ href: '/admin', label: 'Admin' }] : []),
   ];
 
