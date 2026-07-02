@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db/index';
 import { accounts, markets, trades } from '@/db/schema';
@@ -88,17 +88,19 @@ export async function POST(request: NextRequest) {
     }
 
     // Update balance, then recalculate drawdown atomically — same as settlement.ts.
-    const [account] = await tx
-      .select()
-      .from(accounts)
-      .where(eq(accounts.user_id, auth.userId));
-
-    const newBalance = Number(account.current_balance) + realized;
-
-    await tx
+    // Increment in SQL (current_balance + pnl) instead of read-modify-write in JS:
+    // this is atomic and takes a row-level write lock on the account for the rest of
+    // the transaction, so a concurrent close of a different trade for the same user
+    // can't clobber this PnL or the subsequent drawdown recalculation.
+    const [updated] = await tx
       .update(accounts)
-      .set({ current_balance: newBalance.toFixed(2) })
-      .where(eq(accounts.user_id, auth.userId));
+      .set({
+        current_balance: sql`${accounts.current_balance} + ${realized.toFixed(2)}`,
+      })
+      .where(eq(accounts.user_id, auth.userId))
+      .returning({ current_balance: accounts.current_balance });
+
+    const newBalance = Number(updated.current_balance);
 
     await updateDrawdown(auth.userId, newBalance, tx);
 
