@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import { computeVolumeSegments } from '@/lib/volumeFlow';
+import { MARKET_CATEGORIES, type MarketCategory } from '@/lib/categories';
 
 function authHeader() {
   return { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` };
@@ -70,12 +72,16 @@ function relativeTime(dateStr: string): string {
 }
 
 export default function MarketsPage() {
+  const router = useRouter();
   const [markets, setMarkets] = useState<Market[]>([]);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [quantity, setQuantity] = useState('');
   const [balance, setBalance] = useState<number>(0);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Category filter — null means "All".
+  const [selectedCategory, setSelectedCategory] = useState<MarketCategory | null>(null);
 
   // Activity feed state
   const [volumeData, setVolumeData] = useState<BatchVolumeMap>({});
@@ -93,6 +99,28 @@ export default function MarketsPage() {
       .then((r) => r.json())
       .then((a) => setBalance(Number(a.current_balance)));
   }, []);
+
+  // Read initial category from URL on mount (avoids useSearchParams/Suspense).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cat = params.get('category');
+    if (cat && (MARKET_CATEGORIES as readonly string[]).includes(cat)) {
+      setSelectedCategory(cat as MarketCategory);
+    }
+  }, []);
+
+  // Keep URL in sync whenever the filter changes.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (selectedCategory) {
+      params.set('category', selectedCategory);
+    } else {
+      params.delete('category');
+    }
+    const qs = params.toString();
+    router.replace(qs ? `?${qs}` : window.location.pathname, { scroll: false });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCategory]);
 
   // ── Batch volume polling (all cards) ─────────────────────────────────────
   // Fires as soon as we have at least one market; re-registers if the market
@@ -183,6 +211,20 @@ export default function MarketsPage() {
     ? modal.market.bet_buddy.suggestions.find((s) => s.side === modal.side)
     : null;
 
+  // Build category counts from the full (unfiltered) fetched list.
+  const categoryCounts = markets.reduce<Record<string, number>>((acc, m) => {
+    acc[m.category] = (acc[m.category] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  // Only show chips for categories that actually have markets.
+  const activeCategories = MARKET_CATEGORIES.filter((c) => (categoryCounts[c] ?? 0) > 0);
+
+  // Apply the selected filter for display (polling is unaffected).
+  const visibleMarkets = selectedCategory
+    ? markets.filter((m) => m.category === selectedCategory)
+    : markets;
+
   return (
     <>
       {/* Keyframe for newest-trade row entrance animation */}
@@ -197,6 +239,27 @@ export default function MarketsPage() {
       <main style={{ padding: '2rem', maxWidth: '1200px', margin: '0 auto', fontFamily: 'monospace' }}>
         <h1 style={pageHeader}>Markets</h1>
 
+        {/* ── Category filter bar ──────────────────────────────────────── */}
+        {activeCategories.length > 0 && (
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
+            <button
+              onClick={() => setSelectedCategory(null)}
+              style={filterChipStyle(selectedCategory === null)}
+            >
+              All ({markets.length})
+            </button>
+            {activeCategories.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat === selectedCategory ? null : cat)}
+                style={filterChipStyle(selectedCategory === cat)}
+              >
+                {cat.charAt(0) + cat.slice(1).toLowerCase()} ({categoryCounts[cat]})
+              </button>
+            ))}
+          </div>
+        )}
+
         <table style={tableStyle}>
           <thead>
             <tr>
@@ -206,7 +269,14 @@ export default function MarketsPage() {
             </tr>
           </thead>
           <tbody>
-            {markets.map((m) => {
+            {visibleMarkets.length === 0 && markets.length > 0 && (
+              <tr>
+                <td colSpan={7} style={{ ...tdStyle, textAlign: 'center', color: 'var(--muted)', padding: '2rem' }}>
+                  No active markets in this category.
+                </td>
+              </tr>
+            )}
+            {visibleMarkets.map((m) => {
               const mv = volumeData[m.id];
               const { yes_pct, no_pct } = computeVolumeSegments(
                 mv?.yes_volume ?? 0,
@@ -441,6 +511,21 @@ const modalStyle: React.CSSProperties = { background: 'var(--surface)', border: 
 const hintCardStyle: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: '6px', padding: '0.6rem 0.7rem', background: 'rgba(255,255,255,0.01)' };
 const categoryChipStyle: React.CSSProperties = { display: 'inline-block', marginTop: '0.35rem', fontSize: '0.58rem', padding: '0.1rem 0.4rem', borderRadius: '3px', background: 'var(--accent)22', color: 'var(--accent)', border: '1px solid var(--accent)44', letterSpacing: '0.08em' };
 const quickFillBtnStyle: React.CSSProperties = { background: 'none', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: '4px', padding: '0.35rem 0.55rem', fontSize: '0.68rem', cursor: 'pointer', fontFamily: 'monospace' };
+
+function filterChipStyle(active: boolean): React.CSSProperties {
+  return {
+    background: active ? 'var(--accent)33' : 'none',
+    border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
+    color: active ? 'var(--accent)' : 'var(--muted)',
+    borderRadius: '3px',
+    padding: '0.2rem 0.6rem',
+    fontSize: '0.68rem',
+    cursor: 'pointer',
+    fontFamily: 'monospace',
+    letterSpacing: '0.06em',
+    fontWeight: active ? 700 : 400,
+  };
+}
 
 function buddyColor(recommendation: 'LEAN_YES' | 'LEAN_NO' | 'PASS') {
   if (recommendation === 'LEAN_YES') return 'var(--green)';
