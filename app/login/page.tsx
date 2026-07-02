@@ -142,8 +142,18 @@ export default function LoginPage() {
           </button>
         </form>
 
+        {/* Link to signup */}
+        <p className="mt-6 text-center text-xs" style={{ color: 'var(--muted)' }}>
+          Don&apos;t have an account?{' '}
+          <a href="/signup"
+            className="transition-opacity hover:opacity-75"
+            style={{ color: 'var(--accent)' }}>
+            Sign up
+          </a>
+        </p>
+
         {/* Hidden admin trigger — subtle, bottom of card */}
-        <div className="mt-10 text-center">
+        <div className="mt-6 text-center">
           <button
             onClick={() => setAdminOpen(true)}
             className="text-xs transition-opacity opacity-20 hover:opacity-50 focus:opacity-50"
