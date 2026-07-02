@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
+import { MARKET_CATEGORIES } from '@/lib/categories';
 
 function authHeader() {
   return { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` };
@@ -43,7 +44,7 @@ export default function AdminPage() {
   const [allTrades, setAllTrades] = useState<TradeRow[]>([]);
   const [funded, setFunded] = useState<FundedRow[]>([]);
   const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
-  const [createForm, setCreateForm] = useState({ title: '', description: '', current_price: '', expiration_date: '' });
+  const [createForm, setCreateForm] = useState({ title: '', description: '', current_price: '', expiration_date: '', category: 'OTHER' });
   const [feedback, setFeedback] = useState('');
 
   useEffect(() => {
@@ -91,7 +92,7 @@ export default function AdminPage() {
     });
     if (res.ok) {
       setFeedback('Market created.');
-      setCreateForm({ title: '', description: '', current_price: '', expiration_date: '' });
+      setCreateForm({ title: '', description: '', current_price: '', expiration_date: '', category: 'OTHER' });
       loadData();
     } else {
       const b = await res.json();
@@ -165,6 +166,14 @@ export default function AdminPage() {
             <FormField label="Expiration Date">
               <input style={inputStyle} type="datetime-local" value={createForm.expiration_date} required
                 onChange={(e) => setCreateForm((f) => ({ ...f, expiration_date: e.target.value }))} />
+            </FormField>
+            <FormField label="Category">
+              <select style={inputStyle} value={createForm.category} required
+                onChange={(e) => setCreateForm((f) => ({ ...f, category: e.target.value }))}>
+                {MARKET_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
             </FormField>
             <div style={{ gridColumn: '1 / -1' }}>
               <button type="submit" style={{ ...btnBase, background: 'var(--accent)', color: '#fff' }}>

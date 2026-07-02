@@ -15,6 +15,13 @@
       "when": 1782964669074,
       "tag": "0001_complex_whiplash",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1782965969698,
+      "tag": "0002_lean_gertrude_yorkes",
+      "breakpoints": true
     }
   ]
 }

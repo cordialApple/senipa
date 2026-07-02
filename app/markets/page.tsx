@@ -14,6 +14,7 @@ interface Market {
   description: string;
   current_price: string;
   expiration_date: string;
+  category: string;
   market_status: string;
   // Model and bankroll guidance attached by /api/markets.
   bet_buddy: {
@@ -213,7 +214,10 @@ export default function MarketsPage() {
               );
               return (
                 <tr key={m.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={tdStyle}>{m.title}</td>
+                  <td style={tdStyle}>
+                    <div>{m.title}</div>
+                    <span style={categoryChipStyle}>{m.category}</span>
+                  </td>
                   <td style={{ ...tdStyle, color: 'var(--muted)', maxWidth: '280px' }}>{m.description}</td>
                   <td style={{ ...tdStyle, color: 'var(--accent)' }}>{Number(m.current_price).toFixed(4)}</td>
                   <td style={{ ...tdStyle, minWidth: '180px' }}>
@@ -435,6 +439,7 @@ const btnBase: React.CSSProperties = { padding: '0.55rem 1rem', border: 'none', 
 const overlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200 };
 const modalStyle: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '8px', padding: '2rem', width: '420px', maxWidth: '90vw', maxHeight: '90vh', overflowY: 'auto' };
 const hintCardStyle: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: '6px', padding: '0.6rem 0.7rem', background: 'rgba(255,255,255,0.01)' };
+const categoryChipStyle: React.CSSProperties = { display: 'inline-block', marginTop: '0.35rem', fontSize: '0.58rem', padding: '0.1rem 0.4rem', borderRadius: '3px', background: 'var(--accent)22', color: 'var(--accent)', border: '1px solid var(--accent)44', letterSpacing: '0.08em' };
 const quickFillBtnStyle: React.CSSProperties = { background: 'none', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: '4px', padding: '0.35rem 0.55rem', fontSize: '0.68rem', cursor: 'pointer', fontFamily: 'monospace' };
 
 function buddyColor(recommendation: 'LEAN_YES' | 'LEAN_NO' | 'PASS') {

@@ -15,6 +15,15 @@ export const resolvedOutcomeEnum = pgEnum('resolved_outcome', ['YES', 'NO']);
 export const positionTypeEnum = pgEnum('position_type', ['YES', 'NO']);
 export const tradeStatusEnum = pgEnum('trade_status', ['OPEN', 'CLOSED']);
 export const fundedAccountStatusEnum = pgEnum('funded_account_status', ['ACTIVE', 'SUSPENDED']);
+export const marketCategoryEnum = pgEnum('market_category', [
+  'POLITICS',
+  'SPORTS',
+  'CRYPTO',
+  'FINANCE',
+  'ENTERTAINMENT',
+  'SCIENCE',
+  'OTHER',
+]);
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -45,6 +54,7 @@ export const markets = pgTable('markets', {
   description: text('description').notNull(),
   current_price: numeric('current_price', { precision: 10, scale: 4 }).notNull(),
   expiration_date: timestamp('expiration_date').notNull(),
+  category: marketCategoryEnum('category').notNull().default('OTHER'),
   market_status: marketStatusEnum('market_status').notNull().default('ACTIVE'),
   resolved_outcome: resolvedOutcomeEnum('resolved_outcome'),
   created_by_admin: uuid('created_by_admin').notNull().references(() => users.id),
