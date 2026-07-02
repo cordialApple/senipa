@@ -5,6 +5,7 @@ import { db } from '@/db';
 import { users, accounts, performanceStats } from '@/db/schema';
 import { signToken } from '@/lib/jwt';
 import { recomputeAllRanks } from '@/lib/leaderboard';
+import { evalConfig } from '@/lib/config';
 
 const signupSchema = z.object({
   email: z.string().email(),
@@ -21,11 +22,7 @@ export async function POST(request: NextRequest) {
   const { email, password } = parsed.data;
   const password_hash = await bcrypt.hash(password, 12);
 
-  // Hardcoded evaluation params per business rules
-  const STARTING_BALANCE = '10000.00';
-  const PROFIT_TARGET = '1000.00';
-  const MAX_DRAWDOWN = '500.00';
-  const MIN_TRADES = 10;
+  const startingBalance = evalConfig.STARTING_BALANCE.toFixed(2);
 
   try {
     const result = await db.transaction(async (tx) => {
@@ -36,14 +33,14 @@ export async function POST(request: NextRequest) {
 
       await tx.insert(accounts).values({
         user_id: user.id,
-        starting_balance: STARTING_BALANCE,
-        current_balance: STARTING_BALANCE,
-        peak_balance: STARTING_BALANCE,
-        profit_target: PROFIT_TARGET,
-        max_drawdown: MAX_DRAWDOWN,
+        starting_balance: startingBalance,
+        current_balance: startingBalance,
+        peak_balance: startingBalance,
+        profit_target: evalConfig.PROFIT_TARGET.toFixed(2),
+        max_drawdown: evalConfig.MAX_DRAWDOWN.toFixed(2),
         current_drawdown: '0.00',
         account_status: 'EVALUATION',
-        min_trades_required: MIN_TRADES,
+        min_trades_required: evalConfig.MIN_TRADES,
         trades_taken: 0,
       });
 

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '@/db/index';
 import { accounts, markets, trades } from '@/db/schema';
 import { requireAuth } from '@/lib/auth';
+import { evalConfig } from '@/lib/config';
 
 const tradeSchema = z.object({
   marketId: z.string().uuid(),
@@ -48,9 +49,9 @@ export async function POST(request: NextRequest) {
   const currentBalance = Number(account.current_balance);
   const positionValue = quantity * entryPrice;
 
-  if (positionValue > 0.20 * currentBalance) {
+  if (positionValue > evalConfig.MAX_POSITION_PCT * currentBalance) {
     return NextResponse.json(
-      { error: 'Position size exceeds 20% of current balance' },
+      { error: `Position size exceeds ${evalConfig.MAX_POSITION_PCT * 100}% of current balance` },
       { status: 400 },
     );
   }
