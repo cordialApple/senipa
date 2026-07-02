@@ -1,6 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { accounts } from '@/db/schema';
+import { accounts, fundedAccounts } from '@/db/schema';
+import {
+  computeEvaluationProfit,
+  evaluateAccountStatus,
+  shouldCreateFundedRecord,
+} from '@/lib/evaluation-logic';
 
 export async function checkEvaluation(userId: string): Promise<void> {
   const [account] = await db
@@ -13,36 +18,42 @@ export async function checkEvaluation(userId: string): Promise<void> {
   // Terminal states are irreversible
   if (account.account_status !== 'EVALUATION') return;
 
-  const currentBalance = Number(account.current_balance);
-  const startingBalance = Number(account.starting_balance);
-  const peakBalance = Number(account.peak_balance);
-  const currentDrawdown = Number(account.current_drawdown);
-  const maxDrawdown = Number(account.max_drawdown);
-  const profitTarget = Number(account.profit_target);
+  const newStatus = evaluateAccountStatus({
+    currentBalance: Number(account.current_balance),
+    startingBalance: Number(account.starting_balance),
+    currentDrawdown: Number(account.current_drawdown),
+    maxDrawdown: Number(account.max_drawdown),
+    profitTarget: Number(account.profit_target),
+    tradesTaken: account.trades_taken,
+    minTradesRequired: account.min_trades_required,
+  });
 
-  // FAIL — check in order; first condition wins
-  if (currentDrawdown > maxDrawdown) {
-    await db
-      .update(accounts)
-      .set({ account_status: 'FAILED' })
-      .where(eq(accounts.user_id, userId));
-    return;
-  }
+  if (newStatus === 'EVALUATION') return;
 
-  if (currentBalance < startingBalance - maxDrawdown) {
-    await db
+  // Flip the account status. When the trader passes, also open their funded
+  // lifecycle record in the same transaction so the two can't diverge.
+  await db.transaction(async (tx) => {
+    await tx
       .update(accounts)
-      .set({ account_status: 'FAILED' })
+      .set({ account_status: newStatus })
       .where(eq(accounts.user_id, userId));
-    return;
-  }
 
-  // PASS — only reached if neither FAIL condition triggered
-  const profit = currentBalance - startingBalance;
-  if (profit >= profitTarget && account.trades_taken >= account.min_trades_required) {
-    await db
-      .update(accounts)
-      .set({ account_status: 'FUNDED' })
-      .where(eq(accounts.user_id, userId));
-  }
+    if (shouldCreateFundedRecord(newStatus)) {
+      const evaluationProfit = computeEvaluationProfit(
+        Number(account.current_balance),
+        Number(account.starting_balance),
+      );
+      // checkEvaluation runs post-commit after every settlement and every manual
+      // close and can fire concurrently for the same user, so the insert is
+      // idempotent: the unique user_id index + ON CONFLICT DO NOTHING guarantees
+      // at most one funded_accounts row per trader.
+      await tx
+        .insert(fundedAccounts)
+        .values({
+          user_id: userId,
+          evaluation_profit: evaluationProfit.toFixed(2),
+        })
+        .onConflictDoNothing({ target: fundedAccounts.user_id });
+    }
+  });
 }

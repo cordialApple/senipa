@@ -1,9 +1,10 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { accounts, markets, trades } from '@/db/schema';
 import { updateDrawdown } from '@/lib/account';
 import { checkEvaluation } from '@/lib/evaluation';
 import { updateLeaderboard } from '@/lib/leaderboard';
+import { computeRealizedPnl } from '@/lib/pnl';
 
 export async function settleMarket(
   marketId: string,
@@ -23,17 +24,19 @@ export async function settleMarket(
     return 0;
   }
 
-  // settlement price per position type: YES outcome → YES=1,NO=0; NO outcome → YES=0,NO=1
-  const settlementPrice = (positionType: 'YES' | 'NO'): number => {
-    if (outcome === 'YES') return positionType === 'YES' ? 1 : 0;
-    return positionType === 'YES' ? 0 : 1;
-  };
+  // At settlement the YES price goes to 1 (YES outcome) or 0 (NO outcome).
+  // Both position types use this single reference price via computeRealizedPnl.
+  const spYes = outcome === 'YES' ? 1 : 0;
 
   // Aggregate realized PnL per user before entering the transaction
   const userPnl = new Map<string, number>();
   for (const trade of openTrades) {
-    const sp = settlementPrice(trade.position_type);
-    const pnl = (sp - Number(trade.entry_price)) * Number(trade.quantity);
+    const pnl = computeRealizedPnl(
+      trade.position_type,
+      Number(trade.entry_price),
+      spYes,
+      Number(trade.quantity),
+    );
     userPnl.set(trade.user_id, (userPnl.get(trade.user_id) ?? 0) + pnl);
   }
 
@@ -42,8 +45,12 @@ export async function settleMarket(
   await db.transaction(async (tx) => {
     // 1. Close all open trades with their realized_pnl
     for (const trade of openTrades) {
-      const sp = settlementPrice(trade.position_type);
-      const realized = (sp - Number(trade.entry_price)) * Number(trade.quantity);
+      const realized = computeRealizedPnl(
+        trade.position_type,
+        Number(trade.entry_price),
+        spYes,
+        Number(trade.quantity),
+      );
       await tx
         .update(trades)
         .set({
@@ -54,21 +61,25 @@ export async function settleMarket(
         .where(eq(trades.id, trade.id));
     }
 
-    // 2. Update each affected user's balance, then recalculate drawdown atomically
+    // 2. Update each affected user's balance, then recalculate drawdown atomically.
+    // The balance is incremented in SQL (current_balance + pnl) rather than
+    // read-modify-written in JS: this makes the update atomic and, crucially, takes
+    // a row-level write lock on the account for the rest of the transaction — so the
+    // subsequent updateDrawdown read-modify-write can't be clobbered by a concurrent
+    // close of a different trade for the same user.
     for (const [userId, totalPnl] of userPnl) {
-      const [account] = await tx
-        .select()
-        .from(accounts)
-        .where(eq(accounts.user_id, userId));
-
-      const newBalance = Number(account.current_balance) + totalPnl;
-
-      await tx
+      const [updated] = await tx
         .update(accounts)
-        .set({ current_balance: newBalance.toFixed(2) })
-        .where(eq(accounts.user_id, userId));
+        .set({
+          current_balance: sql`${accounts.current_balance} + ${totalPnl.toFixed(2)}`,
+        })
+        .where(eq(accounts.user_id, userId))
+        .returning({ current_balance: accounts.current_balance });
 
-      // updateDrawdown accepts tx so drawdown state is atomic with the balance write
+      const newBalance = Number(updated.current_balance);
+
+      // updateDrawdown runs on the same tx (account row already locked above),
+      // so drawdown state is computed and written atomically with the balance.
       await updateDrawdown(userId, newBalance, tx);
     }
 

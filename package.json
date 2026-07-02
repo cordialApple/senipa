@@ -8,9 +8,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
-    "db:seed": "tsx db/seed.ts"
+    "db:seed": "tsx db/seed.ts",
+    "demo:up": "node scripts/demo.mjs up",
+    "demo:setup": "node scripts/demo.mjs setup",
+    "demo": "node scripts/demo.mjs all",
+    "demo:down": "node scripts/demo.mjs down"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
@@ -19,27 +26,31 @@
     "dotenv": "^17.3.1",
     "drizzle-orm": "^0.45.1",
     "gsap": "^3.12.5",
-    "jsonwebtoken": "^9.0.2",
+    "jose": "^5.9.6",
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-chartjs-2": "^5.2.0",
     "react-dom": "^19.0.0",
+    "ws": "^8.18.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
-    "@types/jsonwebtoken": "^9.0.6",
     "@types/node": "^20.0.0",
+    "@types/pg": "^8.11.10",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.5.13",
     "autoprefixer": "^10.4.19",
     "drizzle-kit": "^0.31.10",
     "eslint": "^8.57.0",
     "eslint-config-next": "^15.0.0",
+    "pg": "^8.13.1",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.1",
     "ts-node": "^10.9.2",
     "tsx": "^4.7.0",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "vitest": "^2.1.9"
   }
 }

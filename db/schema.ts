@@ -14,6 +14,16 @@ export const marketStatusEnum = pgEnum('market_status', ['ACTIVE', 'RESOLVED']);
 export const resolvedOutcomeEnum = pgEnum('resolved_outcome', ['YES', 'NO']);
 export const positionTypeEnum = pgEnum('position_type', ['YES', 'NO']);
 export const tradeStatusEnum = pgEnum('trade_status', ['OPEN', 'CLOSED']);
+export const fundedAccountStatusEnum = pgEnum('funded_account_status', ['ACTIVE', 'SUSPENDED']);
+export const marketCategoryEnum = pgEnum('market_category', [
+  'POLITICS',
+  'SPORTS',
+  'CRYPTO',
+  'FINANCE',
+  'ENTERTAINMENT',
+  'SCIENCE',
+  'OTHER',
+]);
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -44,6 +54,7 @@ export const markets = pgTable('markets', {
   description: text('description').notNull(),
   current_price: numeric('current_price', { precision: 10, scale: 4 }).notNull(),
   expiration_date: timestamp('expiration_date').notNull(),
+  category: marketCategoryEnum('category').notNull().default('OTHER'),
   market_status: marketStatusEnum('market_status').notNull().default('ACTIVE'),
   resolved_outcome: resolvedOutcomeEnum('resolved_outcome'),
   created_by_admin: uuid('created_by_admin').notNull().references(() => users.id),
@@ -61,6 +72,17 @@ export const trades = pgTable('trades', {
   realized_pnl: numeric('realized_pnl', { precision: 12, scale: 2 }),
   created_at: timestamp('created_at').defaultNow(),
   closed_at: timestamp('closed_at'),
+});
+
+export const fundedAccounts = pgTable('funded_accounts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  // Unique so a trader can only ever have one funded record — the second write
+  // from a repeated checkEvaluation is silently dropped via ON CONFLICT DO NOTHING.
+  user_id: uuid('user_id').notNull().references(() => users.id).unique(),
+  funded_at: timestamp('funded_at').defaultNow().notNull(),
+  evaluation_profit: numeric('evaluation_profit', { precision: 12, scale: 2 }).notNull(),
+  profit_split_pct: numeric('profit_split_pct', { precision: 5, scale: 4 }).notNull().default('0.80'),
+  status: fundedAccountStatusEnum('status').notNull().default('ACTIVE'),
 });
 
 export const performanceStats = pgTable('performance_stats', {

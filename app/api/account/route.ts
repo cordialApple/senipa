@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { accounts } from '@/db/schema';
+import { accounts, trades } from '@/db/schema';
 import { requireAuth } from '@/lib/auth';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -29,5 +29,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'Account not found' }, { status: 404 });
   }
 
-  return NextResponse.json(account);
+  // Closed trades power the equity curve — realized_pnl is the correct PnL source here
+  const closedTrades = await db
+    .select({
+      realized_pnl: trades.realized_pnl,
+      closed_at: trades.closed_at,
+    })
+    .from(trades)
+    .where(and(eq(trades.user_id, auth.userId), eq(trades.status, 'CLOSED')))
+    .orderBy(trades.closed_at);
+
+  return NextResponse.json({ ...account, closed_trades: closedTrades });
 }

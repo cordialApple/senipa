@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
+import { PageSkeleton, ErrorState } from '@/components/Skeleton';
+import { MARKET_CATEGORIES } from '@/lib/categories';
 
 function authHeader() {
   return { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` };
@@ -27,13 +29,26 @@ interface TradeRow {
   created_at: string;
 }
 
+interface FundedRow {
+  id: string;
+  user_email: string | null;
+  funded_at: string;
+  evaluation_profit: string;
+  profit_split_pct: string;
+  status: string;
+  current_balance: string | null;
+}
+
 export default function AdminPage() {
   const router = useRouter();
   const [markets, setMarkets] = useState<Market[]>([]);
   const [allTrades, setAllTrades] = useState<TradeRow[]>([]);
+  const [funded, setFunded] = useState<FundedRow[]>([]);
   const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
-  const [createForm, setCreateForm] = useState({ title: '', description: '', current_price: '', expiration_date: '' });
+  const [createForm, setCreateForm] = useState({ title: '', description: '', current_price: '', expiration_date: '', category: 'OTHER' });
   const [feedback, setFeedback] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     // Guard: redirect if not admin
@@ -50,18 +65,33 @@ export default function AdminPage() {
   }, []);
 
   function loadData() {
-    fetch('/api/markets', { headers: authHeader() })
-      .then((r) => r.json())
-      .then((data) => {
-        const list = Array.isArray(data) ? data : [];
+    setLoadError(false);
+    setLoading(true);
+    Promise.all([
+      fetch('/api/markets', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('markets');
+        return r.json();
+      }),
+      fetch('/api/admin/trades', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('trades');
+        return r.json();
+      }),
+      fetch('/api/admin/funded', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('funded');
+        return r.json();
+      }),
+    ])
+      .then(([marketsData, tradesData, fundedData]) => {
+        const list = Array.isArray(marketsData) ? marketsData : [];
         setMarkets(list);
         const prices: Record<string, string> = {};
         list.forEach((m: Market) => { prices[m.id] = Number(m.current_price).toFixed(4); });
         setPriceInputs(prices);
-      });
-    fetch('/api/admin/trades', { headers: authHeader() })
-      .then((r) => r.json())
-      .then((data) => setAllTrades(Array.isArray(data) ? data : []));
+        setAllTrades(Array.isArray(tradesData) ? tradesData : []);
+        setFunded(Array.isArray(fundedData) ? fundedData : []);
+      })
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false));
   }
 
   async function createMarket(e: React.FormEvent) {
@@ -77,7 +107,7 @@ export default function AdminPage() {
     });
     if (res.ok) {
       setFeedback('Market created.');
-      setCreateForm({ title: '', description: '', current_price: '', expiration_date: '' });
+      setCreateForm({ title: '', description: '', current_price: '', expiration_date: '', category: 'OTHER' });
       loadData();
     } else {
       const b = await res.json();
@@ -113,6 +143,21 @@ export default function AdminPage() {
     const b = await res.json();
     setFeedback(res.ok ? `Reset ${b.accountsReset} accounts.` : 'Reset failed.');
     if (res.ok) loadData();
+  }
+
+  if (loading) {
+    return <PageSkeleton maxWidth="1100px" rows={4} />;
+  }
+
+  if (loadError) {
+    return (
+      <>
+        <Navbar />
+        <main style={{ padding: '2rem', maxWidth: '1100px', margin: '0 auto' }}>
+          <ErrorState onRetry={loadData} message="Couldn't load admin data. Please try again." />
+        </main>
+      </>
+    );
   }
 
   return (
@@ -151,6 +196,14 @@ export default function AdminPage() {
             <FormField label="Expiration Date">
               <input style={inputStyle} type="datetime-local" value={createForm.expiration_date} required
                 onChange={(e) => setCreateForm((f) => ({ ...f, expiration_date: e.target.value }))} />
+            </FormField>
+            <FormField label="Category">
+              <select style={inputStyle} value={createForm.category} required
+                onChange={(e) => setCreateForm((f) => ({ ...f, category: e.target.value }))}>
+                {MARKET_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
             </FormField>
             <div style={{ gridColumn: '1 / -1' }}>
               <button type="submit" style={{ ...btnBase, background: 'var(--accent)', color: '#fff' }}>
@@ -200,6 +253,42 @@ export default function AdminPage() {
                         <button onClick={() => resolve(m.id, 'YES')} style={{ ...btnBase, border: '1px solid var(--green)', color: 'var(--green)' }}>YES</button>
                         <button onClick={() => resolve(m.id, 'NO')} style={{ ...btnBase, border: '1px solid var(--red)', color: 'var(--red)' }}>NO</button>
                       </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        {/* Funded traders */}
+        <section style={{ ...cardStyle, marginBottom: '2rem' }}>
+          <h2 style={sectionHeader}>Funded Traders</h2>
+          {funded.length === 0 ? (
+            <p style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>No funded traders yet.</p>
+          ) : (
+            <table style={tableStyle}>
+              <thead>
+                <tr>
+                  {['User', 'Funded', 'Eval Profit', 'Split', 'Balance', 'Status'].map((h) => (
+                    <th key={h} style={thStyle}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {funded.map((f) => (
+                  <tr key={f.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ ...tdStyle, color: 'var(--muted)' }}>{f.user_email ?? '—'}</td>
+                    <td style={tdStyle}>{f.funded_at ? new Date(f.funded_at).toLocaleDateString() : '—'}</td>
+                    <td style={{ ...tdStyle, color: Number(f.evaluation_profit) >= 0 ? 'var(--green)' : 'var(--red)' }}>
+                      {`${Number(f.evaluation_profit) >= 0 ? '+' : ''}$${Number(f.evaluation_profit).toFixed(2)}`}
+                    </td>
+                    <td style={tdStyle}>{`${(Number(f.profit_split_pct) * 100).toFixed(0)}%`}</td>
+                    <td style={{ ...tdStyle, color: 'var(--accent)' }}>
+                      {f.current_balance == null ? '—' : `$${Number(f.current_balance).toFixed(2)}`}
+                    </td>
+                    <td style={{ ...tdStyle, color: f.status === 'ACTIVE' ? 'var(--green)' : 'var(--yellow)' }}>
+                      {f.status}
                     </td>
                   </tr>
                 ))}

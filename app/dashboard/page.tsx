@@ -13,11 +13,17 @@ import {
 } from 'chart.js';
 import gsap from 'gsap';
 import Navbar from '@/components/Navbar';
+import { PageSkeleton, ErrorState } from '@/components/Skeleton';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
 
 function authHeader() {
   return { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` };
+}
+
+interface ClosedTrade {
+  realized_pnl: string | null;
+  closed_at: string | null;
 }
 
 interface Account {
@@ -30,6 +36,7 @@ interface Account {
   account_status: 'EVALUATION' | 'FUNDED' | 'FAILED';
   min_trades_required: number;
   trades_taken: number;
+  closed_trades: ClosedTrade[];
 }
 
 interface Position {
@@ -52,18 +59,31 @@ const STATUS_COLOR: Record<string, string> = {
 export default function DashboardPage() {
   const [account, setAccount] = useState<Account | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
+  const [error, setError] = useState(false);
   const progressRef = useRef<HTMLDivElement>(null);
   const drawdownRef = useRef<HTMLDivElement>(null);
   const confettiFired = useRef(false);
 
-  useEffect(() => {
+  function loadData() {
+    setError(false);
+    setAccount(null);
     Promise.all([
-      fetch('/api/account', { headers: authHeader() }).then((r) => r.json()),
+      fetch('/api/account', { headers: authHeader() }).then((r) => {
+        if (!r.ok) throw new Error('account');
+        return r.json();
+      }),
       fetch('/api/positions', { headers: authHeader() }).then((r) => r.json()),
-    ]).then(([acc, pos]) => {
-      setAccount(acc);
-      setPositions(Array.isArray(pos) ? pos : []);
-    });
+    ])
+      .then(([acc, pos]) => {
+        if (!acc || acc.error || acc.current_balance == null) throw new Error('account');
+        setAccount(acc);
+        setPositions(Array.isArray(pos) ? pos : []);
+      })
+      .catch(() => setError(true));
+  }
+
+  useEffect(() => {
+    loadData();
   }, []);
 
   // Animate progress bars on mount
@@ -107,9 +127,10 @@ export default function DashboardPage() {
     }
   }
 
-  // Equity curve: closed positions sorted by closed_at, prepend starting balance
-  const closedSorted = [...positions]
-    .filter((p) => p.status === 'CLOSED' && p.closed_at)
+  // Equity curve: closed trades sorted by closed_at, prepend starting balance.
+  // realized_pnl is the correct PnL source for closed trades (unrealized only applies to open ones).
+  const closedSorted = [...(account?.closed_trades ?? [])]
+    .filter((t) => t.closed_at)
     .sort((a, b) => new Date(a.closed_at!).getTime() - new Date(b.closed_at!).getTime());
 
   const hasEquityData = closedSorted.length > 0;
@@ -117,22 +138,26 @@ export default function DashboardPage() {
   const equityPoints = hasEquityData
     ? [
         { label: 'Start', value: runningBalance },
-        ...closedSorted.map((p) => {
-          runningBalance += Number(p.unrealized_pnl); // realized for closed
-          return { label: new Date(p.closed_at!).toLocaleDateString(), value: runningBalance };
+        ...closedSorted.map((t) => {
+          runningBalance += Number(t.realized_pnl ?? 0);
+          return { label: new Date(t.closed_at!).toLocaleDateString(), value: runningBalance };
         }),
       ]
     : [];
 
-  if (!account) {
+  if (error) {
     return (
       <>
         <Navbar />
-        <div style={{ padding: '4rem', textAlign: 'center', color: 'var(--muted)', fontFamily: 'monospace' }}>
-          Loading...
-        </div>
+        <main style={{ padding: '2rem', maxWidth: '1200px', margin: '0 auto' }}>
+          <ErrorState onRetry={loadData} message="Couldn't load your account. Check your connection and try again." />
+        </main>
       </>
     );
+  }
+
+  if (!account) {
+    return <PageSkeleton maxWidth="1200px" rows={4} />;
   }
 
   const profit = Number(account.current_balance) - Number(account.starting_balance);

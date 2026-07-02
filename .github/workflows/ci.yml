@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    name: Lint, typecheck & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Build
+        # Dummy values: the app reads env lazily at request time, so the build
+        # never connects to a database and no real secrets are required.
+        env:
+          DATABASE_URL: postgresql://user:pass@localhost:5432/db
+          JWT_SECRET: ci-build-placeholder
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+        run: npm run build
+
+  synthetic-data:
+    name: Synthetic data strategy
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: senipa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Plain Postgres service container — no Neon secret needed. DB_DRIVER=pg
+      # routes migrations and the seed through node-postgres instead of the
+      # Neon serverless driver.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/senipa_test
+      DB_DRIVER: pg
+      JWT_SECRET: ci-test-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+
+      - name: Apply migrations
+        run: npm run db:migrate
+
+      - name: Seed synthetic data
+        run: npm run db:seed
+
+      - name: Verify synthetic data loaded
+        env:
+          PGPASSWORD: postgres
+        run: |
+          admins=$(psql -h localhost -U postgres -d senipa_test -tAc \
+            "select count(*) from users where role='ADMIN'")
+          markets=$(psql -h localhost -U postgres -d senipa_test -tAc \
+            "select count(*) from markets where market_status='ACTIVE'")
+          echo "admins=$admins active_markets=$markets"
+          test "$admins" -ge 1
+          test "$markets" -ge 5
+
+      - name: Verify seed is idempotent
+        env:
+          PGPASSWORD: postgres
+        run: |
+          npm run db:seed
+          markets=$(psql -h localhost -U postgres -d senipa_test -tAc \
+            "select count(*) from markets")
+          echo "markets after re-seed=$markets"
+          test "$markets" -eq 5
+
+  integration:
+    name: Integration flow contract
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: senipa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Same plain-Postgres pattern as the synthetic-data job. DB_DRIVER=pg
+      # routes migrations AND the integration suite (real route handlers) through
+      # node-postgres. DATABASE_URL is read by tests-integration/setup-env.ts.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/senipa_test
+      DB_DRIVER: pg
+      JWT_SECRET: ci-test-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+
+      - name: Apply migrations
+        run: npm run db:migrate
+
+      - name: Run integration flow contract
+        run: npm run test:integration

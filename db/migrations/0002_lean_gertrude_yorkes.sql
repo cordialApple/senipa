@@ -1,0 +1,2 @@
+CREATE TYPE "public"."market_category" AS ENUM('POLITICS', 'SPORTS', 'CRYPTO', 'FINANCE', 'ENTERTAINMENT', 'SCIENCE', 'OTHER');--> statement-breakpoint
+ALTER TABLE "markets" ADD COLUMN "category" "market_category" DEFAULT 'OTHER' NOT NULL;

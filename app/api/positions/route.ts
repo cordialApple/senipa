@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
       id: trades.id,
       user_id: trades.user_id,
       market_id: trades.market_id,
+      market_title: markets.title,
       position_type: trades.position_type,
       entry_price: trades.entry_price,
       quantity: trades.quantity,

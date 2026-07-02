@@ -33,6 +33,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       description: markets.description,
       current_price: markets.current_price,
       expiration_date: markets.expiration_date,
+      category: markets.category,
       market_status: markets.market_status,
       created_at: markets.created_at,
     })
