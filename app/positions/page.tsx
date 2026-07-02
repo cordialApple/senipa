@@ -36,8 +36,10 @@ interface TradeHistoryItem {
 export default function PositionsPage() {
   const [positions, setPositions] = useState<Position[]>([]);
   const [history, setHistory] = useState<TradeHistoryItem[]>([]);
+  const [closingId, setClosingId] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
+  function loadData() {
     fetch('/api/positions', { headers: authHeader() })
       .then((r) => r.json())
       .then((data) => setPositions(Array.isArray(data) ? data : []));
@@ -45,7 +47,32 @@ export default function PositionsPage() {
     fetch('/api/account/trades', { headers: authHeader() })
       .then((r) => r.json())
       .then((data) => setHistory(Array.isArray(data) ? data : []));
+  }
+
+  useEffect(() => {
+    loadData();
   }, []);
+
+  async function closePosition(p: Position) {
+    if (!window.confirm(`Close your ${p.position_type} position on "${p.market_title}" at the current market price?`)) {
+      return;
+    }
+    setError('');
+    setClosingId(p.id);
+    const res = await fetch('/api/trade/close', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeader() },
+      body: JSON.stringify({ tradeId: p.id }),
+    });
+    setClosingId(null);
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      setError(typeof body.error === 'string' ? body.error : 'Failed to close position.');
+      return;
+    }
+    loadData();
+  }
 
   const closedTrades = history.filter((t) => t.status === 'CLOSED');
 
@@ -55,14 +82,16 @@ export default function PositionsPage() {
       <main style={{ padding: '2rem', maxWidth: '1000px', margin: '0 auto', fontFamily: 'monospace' }}>
         <h1 style={pageHeader}>Open Positions</h1>
 
+        {error && <p style={{ fontSize: '0.75rem', color: 'var(--red)', marginBottom: '1rem' }}>{error}</p>}
+
         {positions.length === 0 ? (
           <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>No open positions.</p>
         ) : (
           <table style={tableStyle}>
             <thead>
               <tr>
-                {['Market', 'Side', 'Entry Price', 'Quantity', 'Unrealized PnL', 'Opened'].map((h) => (
-                  <th key={h} style={thStyle}>{h}</th>
+                {['Market', 'Side', 'Entry Price', 'Quantity', 'Unrealized PnL', 'Opened', ''].map((h, i) => (
+                  <th key={h || `col-${i}`} style={thStyle}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -80,6 +109,15 @@ export default function PositionsPage() {
                   </td>
                   <td style={{ ...tdStyle, color: 'var(--muted)' }}>
                     {new Date(p.created_at).toLocaleString()}
+                  </td>
+                  <td style={tdStyle}>
+                    <button
+                      onClick={() => closePosition(p)}
+                      disabled={closingId === p.id}
+                      style={closeBtnStyle}
+                    >
+                      {closingId === p.id ? 'Closing…' : 'Close'}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -132,3 +170,4 @@ const pageHeader: React.CSSProperties = { fontSize: '1rem', letterSpacing: '0.1e
 const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' };
 const thStyle: React.CSSProperties = { textAlign: 'left', padding: '0.5rem 0.75rem', fontSize: '0.68rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em', borderBottom: '1px solid var(--border)' };
 const tdStyle: React.CSSProperties = { padding: '0.75rem', fontFamily: 'monospace' };
+const closeBtnStyle: React.CSSProperties = { background: 'none', border: '1px solid var(--red)', color: 'var(--red)', padding: '0.25rem 0.65rem', borderRadius: '3px', cursor: 'pointer', fontSize: '0.72rem', letterSpacing: '0.06em', fontFamily: 'monospace' };
