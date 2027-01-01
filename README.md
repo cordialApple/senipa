@@ -4,7 +4,19 @@ Simulated event-contract trading with pre-trade risk limits.
 
 Contracts settle at $1 or $0. Each order is checked against exposure and drawdown limits before booking, and each decision is recorded. No real money or live market data is used.
 
+![Demo session](docs/demo.gif)
+
+*A recorded demo session at 2.5x speed. All data is simulated.*
+
 **Stack:** Next.js 15, React 19, TypeScript, PostgreSQL, Drizzle ORM, Vitest
+
+## Demo
+
+`/demo` runs a 90-second session with no account: three economic releases, a $500 profit target and a $500 drawdown limit.
+
+- **Same Rules.** The session runs in the browser using the server's valuation and risk functions. It does not use the database.
+- **Price Model.** Each price is the probability that a random walk ends above zero at the release. A contract at 0.44 settles YES 44% of the time, and prices move more as the release approaches.
+- **Replay.** `/demo?seed=43` repeats the same prices and outcomes.
 
 ## Risk Model
 
@@ -32,6 +44,7 @@ Exposure is the maximum loss at settlement: `price × quantity` for YES, `(1 - p
 ```
 app/(workspace)/    Portfolio, Markets, Blotter, Risk, Operations
 app/api/            Validation, authorization, responses
+lib/demo/           Demo session and price model
 lib/trading/        Arithmetic, valuation, risk, orders, settlement
 db/                 Schema, migrations, seed data
 ```
@@ -45,7 +58,7 @@ npm install
 npm run demo
 ```
 
-The application runs at `http://localhost:3000`. Create an account to trade. For Operations, sign in as `admin@demo.com` with password `admin123` (local use only).
+The application runs at `http://localhost:3000`, with the demo at `/demo`. Create an account to trade. For Operations, sign in as `admin@demo.com` with password `admin123` (local use only).
 
 ## Testing
 
