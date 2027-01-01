@@ -2,11 +2,11 @@
 /**
  * Offline demo orchestration script.
  *
- * Usage (via npm scripts — never invoke directly):
- *   node scripts/demo.mjs up      — docker compose up -d + wait for healthy
- *   node scripts/demo.mjs setup   — db:migrate + db:seed against demo env
- *   node scripts/demo.mjs all     — up + setup + next dev
- *   node scripts/demo.mjs down    — docker compose down
+ * Usage (via npm scripts; do not invoke directly):
+ *   node scripts/demo.mjs up     , docker compose up -d + wait for healthy
+ *   node scripts/demo.mjs setup  , db:migrate + db:seed against demo env
+ *   node scripts/demo.mjs all    , up + setup + next dev
+ *   node scripts/demo.mjs down   , docker compose down
  *
  * Reads .env.demo and merges it into the environment before spawning any
  * child processes so that DATABASE_URL, DB_DRIVER, and JWT_SECRET are all
@@ -22,7 +22,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 
 // ---------------------------------------------------------------------------
-// Parse .env.demo (no deps — plain key=value, ignores comments and blanks)
+// Parse .env.demo (no deps, plain key=value, ignores comments and blanks)
 // ---------------------------------------------------------------------------
 function loadEnvFile(filePath) {
   const content = readFileSync(filePath, 'utf-8');
@@ -42,7 +42,7 @@ function loadEnvFile(filePath) {
 const demoEnv = loadEnvFile(resolve(ROOT, '.env.demo'));
 // Merge: demo values override whatever the shell already has. This ensures
 // dotenv calls inside child processes (drizzle.config.ts, seed.ts) do NOT
-// clobber them — dotenv.config() never overwrites pre-existing env vars.
+// clobber them, dotenv.config() never overwrites pre-existing env vars.
 const env = { ...process.env, ...demoEnv };
 
 // ---------------------------------------------------------------------------
@@ -108,7 +108,7 @@ if (cmd === 'up') {
   run('npm', ['run', 'db:migrate']);
   run('npm', ['run', 'db:seed']);
 
-  // Start Next.js dev server (keep alive — do NOT use spawnSync here)
+  // Start Next.js dev server (keep alive, do NOT use spawnSync here)
   console.log('\n> npm run dev');
   const dev = spawn('npm', ['run', 'dev'], {
     stdio: 'inherit',

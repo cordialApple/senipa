@@ -1,43 +1,36 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db';
 import { markets } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
 import { MARKET_CATEGORIES } from '@/lib/categories';
+import { priceSchema, readBody, requireAdmin, route } from '@/lib/http';
+import { formatScaled4 } from '@/lib/trading/fixed';
 
-const schema = z.object({
-  title: z.string().min(1),
-  description: z.string().min(1),
-  current_price: z.number().min(0).max(1),
-  expiration_date: z.string().datetime(),
+const createSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().min(1).max(1000),
+  price: priceSchema,
+  expires_at: z
+    .string()
+    .datetime()
+    .transform((v) => new Date(v))
+    .refine((d) => d > new Date(), 'must be in the future'),
   category: z.enum(MARKET_CATEGORIES),
 });
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
-  const auth = await requireAdmin(request);
-  if (auth instanceof NextResponse) return auth;
-
-  const body = await request.json();
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 422 });
-  }
-
-  const { title, description, current_price, expiration_date, category } = parsed.data;
-
+export const POST = route(async (request) => {
+  const admin = await requireAdmin(request);
+  const body = await readBody(request, createSchema);
   const [market] = await db
     .insert(markets)
     .values({
-      title,
-      description,
-      current_price: String(current_price),
-      expiration_date: new Date(expiration_date),
-      category,
-      market_status: 'ACTIVE',
-      resolved_outcome: null,
-      created_by_admin: auth.userId,
+      title: body.title,
+      description: body.description,
+      current_price: formatScaled4(body.price),
+      expiration_date: body.expires_at,
+      category: body.category,
+      created_by_admin: admin.userId,
     })
     .returning();
-
   return NextResponse.json(market, { status: 201 });
-}
+});

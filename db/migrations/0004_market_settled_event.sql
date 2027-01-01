@@ -1,0 +1,1 @@
+ALTER TYPE "public"."risk_event_type" ADD VALUE 'MARKET_SETTLED';

@@ -1,13 +1,11 @@
-// Canonical market-category list, kept in sync with the `market_category`
-// pgEnum in db/schema.ts. Shared by the admin create form, the markets page
-// chips, and the predictor-stats API so the values never drift.
 export const MARKET_CATEGORIES = [
-  'POLITICS',
-  'SPORTS',
-  'CRYPTO',
-  'FINANCE',
-  'ENTERTAINMENT',
-  'SCIENCE',
+  'RATES',
+  'INFLATION',
+  'LABOR',
+  'CREDIT',
+  'EQUITIES',
+  'FX',
+  'COMMODITIES',
   'OTHER',
 ] as const;
 

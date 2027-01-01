@@ -1,56 +1,38 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { eq, ne } from 'drizzle-orm';
+import { NextResponse } from 'next/server';
+import { asc, eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { accounts, performanceStats, trades, users } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
-import { recomputeAllRanks } from '@/lib/leaderboard';
-import { evalConfig } from '@/lib/config';
+import { accounts, riskEvents, trades } from '@/db/schema';
+import { riskConfig } from '@/lib/config';
+import { requireAdmin, route } from '@/lib/http';
+import { formatCents, formatUsd } from '@/lib/trading/fixed';
 
-export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
-  if (auth instanceof NextResponse) return auth;
+/** Restarts the simulation: deletes trades and restores balances. The audit trail is kept. */
+export const POST = route(async (request) => {
+  await requireAdmin(request);
+  const startingBalance = formatCents(riskConfig.startingBalance);
 
-  const traderAccounts = await db
-    .select({ user_id: accounts.user_id })
-    .from(accounts)
-    .leftJoin(users, eq(accounts.user_id, users.id))
-    .where(ne(users.role, 'ADMIN'));
-
-  await db.transaction(async (tx) => {
-    for (const { user_id } of traderAccounts) {
-      // Delete all trades for this user
+  const count = await db.transaction(async (tx) => {
+    const rows = await tx.select().from(accounts).orderBy(asc(accounts.user_id)).for('update');
+    for (const { user_id } of rows) {
       await tx.delete(trades).where(eq(trades.user_id, user_id));
-
-      // Reset account to starting state
-      const startingBalance = evalConfig.STARTING_BALANCE.toFixed(2);
       await tx
         .update(accounts)
         .set({
-          current_balance: startingBalance,
-          peak_balance: startingBalance,
-          current_drawdown: '0.00',
-          trades_taken: 0,
-          account_status: 'EVALUATION',
+          starting_balance: startingBalance,
+          cash_balance: startingBalance,
+          high_water_mark: startingBalance,
+          drawdown_limit: formatCents(riskConfig.drawdownLimit),
+          status: 'ACTIVE',
+          halted_at: null,
         })
         .where(eq(accounts.user_id, user_id));
-
-      // Reset performance stats to the fresh values used at signup so the
-      // leaderboard doesn't show stale profit/win-rate/rank after a reset
-      await tx
-        .update(performanceStats)
-        .set({
-          total_profit: null,
-          win_rate: null,
-          total_trades: 0,
-          max_drawdown: null,
-          leaderboard_rank: null,
-        })
-        .where(eq(performanceStats.user_id, user_id));
+      await tx.insert(riskEvents).values({
+        user_id,
+        event_type: 'ACCOUNT_RESET',
+        detail: `Account reset to ${formatUsd(riskConfig.startingBalance)}.`,
+      });
     }
+    return rows.length;
   });
-
-  // Re-rank all traders so no one is left with null rank after reset
-  await recomputeAllRanks();
-
-  return NextResponse.json({ reset: true, accountsReset: traderAccounts.length });
-}
+  return NextResponse.json({ accounts_reset: count });
+});
