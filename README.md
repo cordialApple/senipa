@@ -16,6 +16,7 @@ Contracts settle at $1 or $0. Each order is checked against exposure and drawdow
 
 - **Same Rules.** The session runs in the browser using the server's valuation and risk functions. It does not use the database.
 - **Price Model.** Each price is the probability that a random walk ends above zero at the release. A contract at 0.44 settles YES 44% of the time, and prices move more as the release approaches.
+- **Order Flow.** Each move in fair value is traded through a simulated order book, and a market maker refills it. Orders fill against displayed size and pay spread and slippage. Recent flow does not predict the outcome.
 - **Replay.** `/demo?seed=43` repeats the same prices and outcomes.
 
 ## Risk Model
