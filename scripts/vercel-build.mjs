@@ -3,9 +3,9 @@
  *
  * Production builds apply migrations first, so a release never serves code ahead
  * of its schema. A failed migration fails the build and leaves the previous
- * deployment live. Preview builds never change a database. Without DATABASE_URL
- * there is nothing to migrate, and the build continues because `/demo` needs no
- * database.
+ * deployment live. Preview builds test pending migrations and roll them back.
+ * Without DATABASE_URL there is nothing to migrate, and the build continues
+ * because `/demo` needs no database.
  */
 import { spawnSync } from 'node:child_process';
 
@@ -17,5 +17,7 @@ function run(script) {
 if (process.env.VERCEL_ENV === 'production') {
   if (process.env.DATABASE_URL) run('db:migrate');
   else console.warn('DATABASE_URL is not set. Skipping migrations: only the landing page and /demo will work.');
+} else if (process.env.DATABASE_URL) {
+  spawnSync('node', ['scripts/migrate.mjs', '--check'], { stdio: 'inherit' });
 }
 run('build');
