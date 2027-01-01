@@ -1,6 +1,10 @@
 -- Moves the platform from an evaluation challenge to a risk-limited book.
--- Destructive: drops funded_accounts and performance_stats. Both are derived
--- from simulated trades, which are kept.
+-- Nothing is deleted: removed tables, columns and categories are kept in "archive".
+CREATE SCHEMA IF NOT EXISTS "archive";--> statement-breakpoint
+CREATE TABLE "archive"."funded_accounts" AS SELECT "id", "user_id", "funded_at", "evaluation_profit", "profit_split_pct", "status"::text AS "status" FROM "public"."funded_accounts";--> statement-breakpoint
+CREATE TABLE "archive"."performance_stats" AS SELECT * FROM "public"."performance_stats";--> statement-breakpoint
+CREATE TABLE "archive"."account_evaluations" AS SELECT "id", "user_id", "account_status"::text AS "account_status", "profit_target", "current_drawdown", "min_trades_required", "trades_taken" FROM "public"."accounts";--> statement-breakpoint
+CREATE TABLE "archive"."market_categories" AS SELECT "id", "category"::text AS "category" FROM "public"."markets";--> statement-breakpoint
 DROP TABLE "funded_accounts";--> statement-breakpoint
 DROP TABLE "performance_stats";--> statement-breakpoint
 DROP TYPE "public"."funded_account_status";--> statement-breakpoint
