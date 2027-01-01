@@ -119,6 +119,7 @@ input[aria-invalid='true'] { border-color: var(--critical); }
 .meter-head { display: flex; justify-content: space-between; gap: 12px; font-weight: 500; }
 .meter-track { height: 6px; margin: 6px 0 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .meter-fill { height: 100%; background: var(--accent); transition: width 160ms ease-out; }
+.meter-fill.progress { background: var(--good); }
 .meter-fill.warning { background: var(--warning-fill); }
 .meter-fill.critical { background: var(--critical); }
 .meter-caption { color: var(--muted); font-size: 13px; }
@@ -194,10 +195,28 @@ dialog.drawer { width: min(440px, 100vw); height: 100vh; max-height: none; margi
 .chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .chart .grid { stroke: var(--line); }
 .chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.chart .reference { stroke: var(--muted); stroke-dasharray: 4 4; }
 .chart .crosshair { stroke: var(--line-strong); }
 .chart circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 .tooltip { position: absolute; display: grid; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); box-shadow: var(--shadow); font-size: 13px; pointer-events: none; white-space: nowrap; }
 .tooltip span { color: var(--muted); }
+
+/* Demo */
+.demo #content { margin: 0 auto; }
+.demo .topbar { gap: 12px; }
+.column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.countdown { white-space: nowrap; font-size: 15px; font-weight: 600; }
+.calendar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.calendar button { display: grid; gap: 2px; padding: 12px 16px; border: 0; border-bottom: 2px solid transparent; background: none; text-align: left; }
+.calendar button + button { border-left: 1px solid var(--line); }
+.calendar button:hover { background: var(--hover); }
+.calendar button[aria-selected='true'] { border-bottom-color: var(--accent); background: var(--accent-soft); }
+.calendar button:focus-visible { outline-offset: -2px; }
+.calendar-name { font-weight: 500; }
+.calendar-price { font-size: 20px; font-weight: 600; }
+.calendar-price small { font-size: 13px; font-weight: 500; }
+.release { position: fixed; right: 24px; bottom: 24px; z-index: 5; display: grid; gap: 4px; max-width: 420px; padding: 14px 18px; box-shadow: var(--shadow); border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-soft); font-size: 15px; animation: arrive 200ms ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
 
 /* Public pages */
 .auth { display: grid; gap: 20px; width: min(380px, calc(100vw - 32px)); margin: 0 auto; padding-top: 14vh; }
@@ -217,6 +236,11 @@ dialog.drawer { width: min(440px, 100vw); height: 100vh; max-height: none; margi
   #content { padding: 16px; }
   .split, .split.even, .landing dl { grid-template-columns: minmax(0, 1fr); }
   .stats { grid-template-columns: 1fr 1fr; }
+  .demo .topbar { height: auto; padding: 8px 16px; flex-wrap: wrap; }
+  .demo .environment { white-space: nowrap; }
+  .calendar button { align-content: start; padding: 10px; font-size: 13px; }
+  .calendar-price { font-size: 17px; }
+  .release { right: 16px; bottom: 16px; left: 16px; max-width: none; }
   .stat:nth-child(odd) { border-left: 0; }
   .stat:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }

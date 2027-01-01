@@ -42,10 +42,10 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return <span className={`badge ${tone}`}>{children}</span>;
 }
 
-/** Utilization against a limit. The percentage is always printed, so color is never the only signal. */
-export function Meter({ label, value, limit, caption }: { label: string; value: string; limit: string; caption?: ReactNode }) {
+/** Utilization of a limit, or progress to a goal. The percentage is always printed, so color is never the only signal. */
+export function Meter({ label, value, limit, caption, kind = 'limit' }: { label: string; value: string; limit: string; caption?: ReactNode; kind?: 'limit' | 'progress' }) {
   const pct = percentOf(value, limit);
-  const level = pct >= 100 ? 'critical' : pct >= 75 ? 'warning' : 'normal';
+  const level = kind === 'progress' ? 'progress' : pct >= 100 ? 'critical' : pct >= 75 ? 'warning' : 'normal';
   return (
     <div className="meter">
       <div className="meter-head">

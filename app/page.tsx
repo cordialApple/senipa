@@ -13,7 +13,8 @@ export default function Home() {
       <h1>Event-Contract Trading and Risk</h1>
       <p>Simulated trading in rates, inflation and labor markets.</p>
       <div className="actions">
-        <Link className="button primary" href="/login">Sign In</Link>
+        <Link className="button primary" href="/demo">View Demo</Link>
+        <Link className="button" href="/login">Sign In</Link>
         <Link className="button" href="/signup">Create Account</Link>
       </div>
       <dl>

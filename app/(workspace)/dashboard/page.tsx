@@ -1,13 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { BalanceChart } from '@/components/BalanceChart';
 import { DataTable } from '@/components/DataTable';
+import { LineChart } from '@/components/LineChart';
 import { tradeColumns as c } from '@/components/tradeColumns';
 import { Empty, Loaded, Meter, PageHeader, Panel, Refresh, Stat } from '@/components/ui';
 import { useWorkspace } from '@/components/Workspace';
 import { useResource } from '@/lib/client/api';
-import { money, signedMoney, toneOf } from '@/lib/client/format';
+import { dateTime, money, signedMoney, toneOf } from '@/lib/client/format';
 import type { Trade } from '@/lib/client/types';
 
 const columns = [c.market, c.side, c.quantity, c.entry, c.mark, c.maxLoss, c.unrealized];
@@ -21,10 +21,10 @@ function balanceHistory(startingBalance: string, trades: Trade[]) {
   let cents = Math.round(Number(startingBalance) * 100);
   const firstOpen = Math.min(...closed.map((t) => Date.parse(t.created_at)));
   return [
-    { at: firstOpen, balance: cents / 100 },
+    { at: firstOpen, value: cents / 100 },
     ...closed.map((t) => {
       cents += Math.round(Number(t.realized_pnl) * 100);
-      return { at: Date.parse(t.closed_at!), balance: cents / 100 };
+      return { at: Date.parse(t.closed_at!), value: cents / 100 };
     }),
   ];
 }
@@ -53,7 +53,7 @@ export default function PortfolioPage() {
                 <Loaded resource={trades}>
                   {(rows) => {
                     const points = balanceHistory(r.starting_balance, rows);
-                    return points.length ? <BalanceChart points={points} /> : <Empty title="No Closed Trades" />;
+                    return points.length ? <LineChart step points={points} label="Realized balance" formatValue={(v) => money(v.toFixed(Number.isInteger(v) ? 0 : 2))} formatAt={(at) => dateTime(new Date(at).toISOString())} /> : <Empty title="No Closed Trades" />;
                   }}
                 </Loaded>
               </Panel>
