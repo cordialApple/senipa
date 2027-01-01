@@ -11,7 +11,9 @@ import {
   demoReducer,
   type DemoState,
   DRAWDOWN_LIMIT,
+  exitPrice,
   limitsOf,
+  previewFill,
   type Result,
   startSession,
   STARTING_CASH,
@@ -20,9 +22,10 @@ import {
   TOTAL_TICKS,
   valueSession,
 } from '@/lib/demo/session';
-import { formatCents, formatContracts, type Scaled4 } from '@/lib/trading/fixed';
+import { formatCents, formatContracts, formatScaled4, type Scaled4 } from '@/lib/trading/fixed';
 import { pnl } from '@/lib/trading/valuation';
 import { type Column, DataTable } from './DataTable';
+import { OrderBook, TradeTape } from './OrderFlow';
 import { LineChart } from './LineChart';
 import { OrderForm } from './OrderForm';
 import { Badge, Dialog, Meter, Notice, Panel, Stat, type Tone } from './ui';
@@ -31,7 +34,7 @@ const clock = (ticks: number): string => {
   const seconds = Math.ceil((ticks * TICK_MS) / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
-const cents = (price: Scaled4): string => (Number(price) / 10_000).toFixed(2);
+const cents = (price: Scaled4): string => formatScaled4(price).replace(/00$/, '');
 
 const RESULT: Record<Result, { title: string; tone: Tone }> = {
   TARGET_MET: { title: 'Target Met', tone: 'good' },
@@ -40,7 +43,7 @@ const RESULT: Record<Result, { title: string; tone: Tone }> = {
 };
 
 const EVENT_TONE: Record<DemoEvent['type'], Tone> = {
-  ORDER_ACCEPTED: 'good',
+  ORDER_FILLED: 'good',
   ORDER_REJECTED: 'warning',
   POSITION_CLOSED: 'neutral',
   MARKET_SETTLED: 'info',
@@ -100,11 +103,11 @@ export function DemoSession() {
     { id: 'side', header: 'Side', cell: (p) => <span className={`side ${p.side}`}>{p.side}</span> },
     { id: 'quantity', header: 'Quantity', numeric: true, cell: (p) => Number(formatContracts(p.quantity)).toLocaleString('en-US') },
     { id: 'entry', header: 'Entry', numeric: true, cell: (p) => cents(p.entryPrice) },
-    { id: 'mark', header: 'Mark', numeric: true, cell: (p) => cents(state.markets.find((m) => m.id === p.marketId)!.price) },
+    { id: 'mark', header: 'Mark', numeric: true, cell: (p) => cents(exitPrice(state.markets.find((m) => m.id === p.marketId)!, p.side)) },
     {
       id: 'pnl', header: 'Unrealized P&L', numeric: true,
       cell: (p) => {
-        const value = formatCents(pnl(p.side, p.entryPrice, state.markets.find((m) => m.id === p.marketId)!.price, p.quantity));
+        const value = formatCents(pnl(p.side, p.entryPrice, exitPrice(state.markets.find((m) => m.id === p.marketId)!, p.side), p.quantity));
         return <span className={toneOf(value)}>{signedMoney(value)}</span>;
       },
     },
@@ -144,7 +147,11 @@ export function DemoSession() {
           <div className="stat"><Meter label="Drawdown Limit" value={formatCents(valuation.drawdown)} limit={formatCents(DRAWDOWN_LIMIT)} caption={`${money(formatCents(valuation.drawdown))} of ${money(formatCents(DRAWDOWN_LIMIT))}`} /></div>
         </div>
 
-        <div className="split">
+        <div className="desk">
+          <div className="column flow">
+            <Panel title="Order Book" note="YES" flush><OrderBook book={market.book} /></Panel>
+            <Panel title="Trades" flush><TradeTape book={market.book} formatTick={clock} /></Panel>
+          </div>
           <div className="column">
             <section className="panel">
               <div className="calendar" role="tablist" aria-label="Release Calendar">
@@ -165,7 +172,8 @@ export function DemoSession() {
             ) : (
               <OrderForm
                 key={market.id}
-                price={market.price}
+                fill={(side, quantity) => previewFill(market, side, quantity)}
+                depth
                 exposure={{ market: valuation.exposureByMarket.get(market.id) ?? 0n, gross: valuation.grossExposure }}
                 limits={limits}
                 halted={state.halted}

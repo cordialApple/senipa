@@ -23,7 +23,7 @@ export function OrderTicket({ market, risk, onClose, onFilled }: { market: Marke
         <p className="muted">Expires {date(market.expires_at)}</p>
       </div>
       <OrderForm
-        price={price}
+        fill={(_, quantity) => ({ price, filled: quantity })}
         exposure={exposure}
         limits={limits}
         halted={halted}

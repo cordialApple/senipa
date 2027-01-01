@@ -1,6 +1,7 @@
 import { type Cents, formatContracts, formatScaled4, formatSignedUsd, formatUsd, PRICE_ONE, type Scaled4 } from '@/lib/trading/fixed';
 import { breachesDrawdown, type Decision, evaluateOrder, type ExposureLimits, exposureLimits } from '@/lib/trading/risk';
 import { pnl, type Position, type Side, type Valuation, valueAccount } from '@/lib/trading/valuation';
+import { advanceBook, type Book, type Level, openBook, sweep, take, type Taker } from './book';
 import { nextNormal, releaseWalk, startWalk, stepWalk, type Walk, walkPrice } from './prices';
 
 /**
@@ -63,7 +64,9 @@ export interface DemoMarket {
   title: string;
   name: string;
   releaseTick: number;
+  /** Fair value, rounded to a cent. */
   price: Scaled4;
+  book: Book;
   history: number[];
   walk: Walk;
   result: { outcome: Side; print: string; pnl: Cents | null } | null;
@@ -76,7 +79,7 @@ export interface DemoPosition extends Omit<Position, 'mark'> {
 export interface DemoEvent {
   id: number;
   tick: number;
-  type: 'ORDER_ACCEPTED' | 'ORDER_REJECTED' | 'POSITION_CLOSED' | 'MARKET_SETTLED' | 'ACCOUNT_HALTED';
+  type: 'ORDER_FILLED' | 'ORDER_REJECTED' | 'POSITION_CLOSED' | 'MARKET_SETTLED' | 'ACCOUNT_HALTED';
   market: string | null;
   detail: string;
 }
@@ -85,7 +88,10 @@ export type Result = 'TARGET_MET' | 'TARGET_MISSED' | 'HALTED';
 
 export interface DemoState {
   tick: number;
+  /** Drives prices and outcomes. */
   random: number;
+  /** Drives order flow. Kept apart so trading never changes prices or outcomes for a seed. */
+  flowRandom: number;
   cash: Cents;
   highWaterMark: Cents;
   halted: boolean;
@@ -111,7 +117,41 @@ export type DemoAction =
 /** Prices quote in whole cents and never reach 0 or 1 before settlement. */
 const quote = (walk: Walk): Scaled4 => BigInt(Math.min(99, Math.max(1, Math.round(walkPrice(walk) * 100)))) * 100n;
 
+const CENT = PRICE_ONE / 100n;
+
+/** The book side an order takes. NO is a sale of the YES contract. */
+const takerFor = (side: Side): Taker => (side === 'YES' ? 'BUY' : 'SELL');
+
+export interface Fill {
+  /** Average YES-side price, rounded against the taker. */
+  price: Scaled4;
+  filled: Scaled4;
+}
+
+function averageFill(fills: readonly Level[], taker: Taker): Fill {
+  const contracts = fills.reduce((sum, f) => sum + BigInt(f.size), 0n);
+  if (contracts === 0n) return { price: taker === 'BUY' ? PRICE_ONE : 0n, filled: 0n };
+  const cost = fills.reduce((sum, f) => sum + BigInt(f.size) * BigInt(f.price) * CENT, 0n);
+  return { price: taker === 'BUY' ? (cost + contracts - 1n) / contracts : cost / contracts, filled: contracts * PRICE_ONE };
+}
+
+const wholeContracts = (quantity: Scaled4): number => Number(quantity / PRICE_ONE);
+
+/** What an order would fill at now, without placing it. */
+export function previewFill(market: DemoMarket, side: Side, quantity: Scaled4): Fill {
+  const taker = takerFor(side);
+  return averageFill(sweep(taker === 'BUY' ? market.book.asks : market.book.bids, wholeContracts(quantity)).fills, taker);
+}
+
+/** Positions are marked at the price they could be closed at: the bid for YES, the ask for NO. */
+export function exitPrice(market: DemoMarket, side: Side): Scaled4 {
+  if (market.result) return market.price;
+  const best = side === 'YES' ? market.book.bids[0] : market.book.asks[0];
+  return best ? BigInt(best.price) * CENT : side === 'YES' ? 0n : PRICE_ONE;
+}
+
 export function startSession(seed: number): DemoState {
+  let flowRandom = seed ^ 0x5bd1e995;
   return {
     tick: 0,
     random: seed | 0,
@@ -122,11 +162,14 @@ export function startSession(seed: number): DemoState {
       const releaseTick = (i + 1) * TICKS_PER_RELEASE;
       const walk = startWalk(release.openingPrice, releaseTick);
       const price = quote(walk);
-      return { id: release.id, title: release.title, name: release.name, releaseTick, price, history: [Number(price) / 10_000], walk, result: null };
+      const opened = openBook(walkPrice(walk), flowRandom);
+      flowRandom = opened.random;
+      return { id: release.id, title: release.title, name: release.name, releaseTick, price, book: opened.book, history: [Number(price) / 10_000], walk, result: null };
     }),
     positions: [],
     events: [],
     nextId: 1,
+    flowRandom,
     orders: 0,
     rejections: 0,
     worstDrawdown: 0n,
@@ -140,7 +183,7 @@ const marketOf = (state: DemoState, id: string): DemoMarket => state.markets.fin
 export const valueSession = (state: DemoState): Valuation =>
   valueAccount(
     state,
-    state.positions.map((p) => ({ ...p, mark: marketOf(state, p.marketId).price })),
+    state.positions.map((p) => ({ ...p, mark: exitPrice(marketOf(state, p.marketId), p.side) })),
   );
 
 export const limitsOf = (valuation: Valuation): ExposureLimits => exposureLimits(valuation, LIMITS);
@@ -150,7 +193,7 @@ export function checkOrder(state: DemoState, marketId: string, side: Side, quant
   const valuation = valueSession(state);
   return evaluateOrder({
     halted: state.halted,
-    market: { id: market.id, active: !market.result, expiresAt: new Date(market.releaseTick), price: market.price },
+    market: { id: market.id, active: !market.result, expiresAt: new Date(market.releaseTick), price: previewFill(market, side, quantity).price },
     order: { side, quantity },
     valuation,
     limits: limitsOf(valuation),
@@ -197,6 +240,7 @@ function settle(state: DemoState, market: DemoMarket): DemoState {
   const settled: DemoMarket = {
     ...market,
     price: exit,
+    book: { ...market.book, bids: [], asks: [] },
     history: [...market.history, Number(exit) / 10_000],
     result: { outcome, print, pnl: held.length ? realized : null },
   };
@@ -215,50 +259,74 @@ function settle(state: DemoState, market: DemoMarket): DemoState {
 }
 
 function tick(state: DemoState): DemoState {
-  let random = state.random;
+  let { random, flowRandom } = state;
+  const now = state.tick + 1;
   const markets = state.markets.map((market) => {
     if (market.result) return market;
     const [normal, next] = nextNormal(random);
     random = next;
     const walk = stepWalk(market.walk, normal);
     const price = quote(walk);
-    return { ...market, walk, price, history: [...market.history, Number(price) / 10_000] };
+    const flow = advanceBook(market.book, walkPrice(walk), now / market.releaseTick, now, flowRandom);
+    flowRandom = flow.random;
+    return { ...market, walk, price, book: flow.book, history: [...market.history, Number(price) / 10_000] };
   });
-  let next: DemoState = { ...state, tick: state.tick + 1, random, markets };
+  let next: DemoState = { ...state, tick: now, random, flowRandom, markets };
   for (const market of next.markets) {
     if (!market.result && market.releaseTick === next.tick) next = settle(next, market);
   }
   return revalue(next);
 }
 
+const average = (price: Scaled4): string => formatScaled4(price).replace(/00$/, '');
+const withBook = (state: DemoState, marketId: string, book: Book): DemoMarket[] =>
+  state.markets.map((m) => (m.id === marketId ? { ...m, book } : m));
+
+/** Immediate or cancel: fills what the book holds and drops the rest. */
 function order(state: DemoState, marketId: string, side: Side, quantity: Scaled4): DemoState {
-  if (quantity <= 0n) return state;
+  const contracts = wholeContracts(quantity);
+  if (contracts <= 0) return state;
   const market = marketOf(state, marketId);
   const decision = checkOrder(state, marketId, side, quantity);
-  const text = `${side} ${formatContracts(quantity)} at ${formatScaled4(market.price).slice(0, 4)}`;
   if (!decision.accepted) {
-    return log({ ...state, rejections: state.rejections + 1 }, 'ORDER_REJECTED', market.title, `${text}. ${decision.reason}`);
+    return log({ ...state, rejections: state.rejections + 1 }, 'ORDER_REJECTED', market.title, `${side} ${contracts}. ${decision.reason}`);
   }
+  const taker = takerFor(side);
+  const { book, fills } = take(market.book, taker, contracts, state.tick, true);
+  const { price, filled } = averageFill(fills, taker);
   const booked: DemoState = {
     ...state,
     orders: state.orders + 1,
     nextId: state.nextId + 1,
-    positions: [...state.positions, { id: state.nextId, marketId, side, entryPrice: market.price, quantity }],
+    markets: withBook(state, marketId, book),
+    positions: [...state.positions, { id: state.nextId, marketId, side, entryPrice: price, quantity: filled }],
   };
-  return revalue(log(booked, 'ORDER_ACCEPTED', market.title, `${text}, max loss ${formatUsd(decision.exposure)}.`));
+  const size = filled < quantity ? `${formatContracts(filled)} of ${contracts}` : `${contracts}`;
+  return revalue(log(booked, 'ORDER_FILLED', market.title, `${side} ${size} at average YES price ${average(price)}.`));
 }
 
 function close(state: DemoState, positionId: number): DemoState {
   const position = state.positions.find((p) => p.id === positionId);
   if (!position) return state;
   const market = marketOf(state, position.marketId);
-  const realized = pnl(position.side, position.entryPrice, market.price, position.quantity);
+  const taker = position.side === 'YES' ? 'SELL' : 'BUY';
+  const { book, fills } = take(market.book, taker, wholeContracts(position.quantity), state.tick, true);
+  const { price, filled } = averageFill(fills, taker);
+  if (filled === 0n) return log(state, 'ORDER_REJECTED', market.title, 'No liquidity to close.');
+
+  const realized = pnl(position.side, position.entryPrice, price, filled);
+  const left = position.quantity - filled;
   return revalue(
     log(
-      { ...state, cash: state.cash + realized, positions: state.positions.filter((p) => p.id !== positionId) },
+      {
+        ...state,
+        cash: state.cash + realized,
+        markets: withBook(state, market.id, book),
+        positions: state.positions.flatMap((p) => (p.id !== positionId ? [p] : left > 0n ? [{ ...p, quantity: left }] : [])),
+      },
       'POSITION_CLOSED',
       market.title,
-      `${position.side} ${formatContracts(position.quantity)} at ${formatScaled4(market.price).slice(0, 4)}. Realized P&L ${formatSignedUsd(realized)}.`,
+      `${position.side} ${formatContracts(filled)} at average YES price ${average(price)}. Realized P&L ${formatSignedUsd(realized)}.`,
     ),
   );
 }
