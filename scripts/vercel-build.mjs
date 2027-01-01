@@ -3,9 +3,9 @@
  *
  * Production builds apply migrations first, so a release never serves code ahead
  * of its schema. A failed migration fails the build and leaves the previous
- * deployment live. Preview builds report pending migrations and never change a
- * database. Without DATABASE_URL there is nothing to migrate, and the build
- * continues because `/demo` needs no database.
+ * deployment live. Preview builds test pending migrations and roll them back.
+ * Without DATABASE_URL there is nothing to migrate, and the build continues
+ * because `/demo` needs no database.
  */
 import { spawnSync } from 'node:child_process';
 
