@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { type Resource, useResource } from '@/lib/client/api';
 import { clearSession, readSession } from '@/lib/client/session';
 import type { AccountRisk } from '@/lib/client/types';
@@ -63,6 +63,17 @@ export function Workspace({ children }: { children: ReactNode }) {
 
   const notify = useCallback<WorkspaceValue['notify']>((message, tone = 'good') => setToast({ id: Date.now(), message, tone }), []);
   const risk = useResource<AccountRisk>(session?.role === 'TRADER' ? '/api/risk' : null);
+
+  // Announce settlements that arrive while the workspace is open. The first load sets the baseline.
+  const events = risk.data?.events;
+  const announced = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!events) return;
+    const settled = events.filter((e) => e.event_type === 'MARKET_SETTLED');
+    const fresh = announced.current && settled.find((e) => !announced.current!.has(e.id));
+    announced.current = new Set(settled.map((e) => e.id));
+    if (fresh) notify(`${fresh.market_title}: ${fresh.detail}`);
+  }, [events, notify]);
 
   if (!session) return null;
 

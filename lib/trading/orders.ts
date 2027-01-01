@@ -4,7 +4,7 @@ import { accounts, markets, riskEvents, trades } from '@/db/schema';
 import { riskConfig } from '@/lib/config';
 import { lockAccount, revalue } from './accounts';
 import { DomainError } from './errors';
-import { formatCents, formatScaled4, formatUsd, parseScaled4, type Scaled4 } from './fixed';
+import { formatCents, formatContracts, formatScaled4, formatUsd, parseScaled4, type Scaled4 } from './fixed';
 import { type Decision, evaluateOrder, exposureLimits } from './risk';
 import { pnl, type Side } from './valuation';
 
@@ -43,7 +43,7 @@ export async function placeOrder(input: {
       now: new Date(),
     });
 
-    const order = `${input.side} ${formatScaled4(input.quantity).replace(/\.?0+$/, '')} at ${market.current_price}`;
+    const order = `${input.side} ${formatContracts(input.quantity)} at ${market.current_price}`;
     await tx.insert(riskEvents).values({
       user_id: input.userId,
       market_id: market.id,

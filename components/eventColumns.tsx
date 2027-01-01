@@ -8,6 +8,7 @@ const TONE: Record<RiskEvent['event_type'], Tone> = {
   ORDER_REJECTED: 'warning',
   ACCOUNT_HALTED: 'critical',
   ACCOUNT_RESET: 'neutral',
+  MARKET_SETTLED: 'info',
 };
 
 export const eventColumns: Column<RiskEvent>[] = [

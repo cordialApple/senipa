@@ -42,8 +42,8 @@ export interface OrderContext {
   halted: boolean;
   market: { id: string; active: boolean; expiresAt: Date; price: Scaled4 };
   order: { side: Side; quantity: Scaled4 };
-  valuation: Valuation;
-  limits: ExposureLimits;
+  valuation: Pick<Valuation, 'grossExposure' | 'exposureByMarket'>;
+  limits: Pick<ExposureLimits, 'market' | 'gross'>;
   now: Date;
 }
 

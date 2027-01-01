@@ -3,7 +3,7 @@ import type { MarketCategory } from '@/lib/categories';
 
 export interface RiskEvent {
   id: string;
-  event_type: 'ORDER_ACCEPTED' | 'ORDER_REJECTED' | 'ACCOUNT_HALTED' | 'ACCOUNT_RESET';
+  event_type: 'ORDER_ACCEPTED' | 'ORDER_REJECTED' | 'ACCOUNT_HALTED' | 'ACCOUNT_RESET' | 'MARKET_SETTLED';
   code: string | null;
   detail: string;
   market_title: string | null;

@@ -1,6 +1,6 @@
 import "dotenv/config";
 import bcrypt from 'bcryptjs';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from './schema.ts';
 
@@ -25,43 +25,47 @@ async function makeDb(): Promise<{ db: NodePgDatabase<typeof schema>; close: () 
   };
 }
 
-/** End of the next calendar quarter, so the sample markets are never already expired. */
-function settlementDate(now = new Date()): Date {
-  const quarter = Math.floor(now.getUTCMonth() / 3);
-  return new Date(Date.UTC(now.getUTCFullYear(), (quarter + 2) * 3, 0, 21));
+/** 21:00 UTC, the given number of days from now. */
+function expiresIn(days: number): Date {
+  const date = new Date();
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days, 21));
 }
 
-const expiry = settlementDate();
-const by = expiry.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const shortDate = (date: Date) => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 // Prices are illustrative and not sourced from any market.
-const SAMPLE_MARKETS: Array<Omit<typeof schema.markets.$inferInsert, 'created_by_admin' | 'expiration_date'>> = [
+const SAMPLE_MARKETS: Array<Omit<typeof schema.markets.$inferInsert, 'created_by_admin' | 'expiration_date'> & { days: number }> = [
   {
-    title: `FOMC Lowers Target Range by ${by}`,
+    title: 'FOMC Lowers Target Range',
+    days: 60,
     description: 'Settles YES if the FOMC announces a lower federal funds target range by expiration.',
     current_price: '0.6200',
     category: 'RATES',
   },
   {
-    title: `10-Year Treasury Yield Above 4.50% by ${by}`,
+    title: '10-Year Treasury Yield Above 4.50%',
+    days: 3,
     description: 'Settles YES if the 10-year constant maturity yield (Federal Reserve H.15) exceeds 4.50% on any day before expiration.',
     current_price: '0.3500',
     category: 'RATES',
   },
   {
-    title: `2s10s Treasury Curve Inverts by ${by}`,
+    title: '2s10s Treasury Curve Inverts',
+    days: 7,
     description: 'Settles YES if the 10-year minus 2-year constant maturity spread (H.15) is negative on any day before expiration.',
     current_price: '0.1200',
     category: 'RATES',
   },
   {
-    title: `CPI Above 3.0% YoY by ${by}`,
+    title: 'CPI Above 3.0% YoY',
+    days: 45,
     description: 'Settles YES if any CPI-U release (BLS, all items, NSA) before expiration exceeds 3.0% over 12 months.',
     current_price: '0.4400',
     category: 'INFLATION',
   },
   {
-    title: `Unemployment Rate Above 4.5% by ${by}`,
+    title: 'Unemployment Rate Above 4.5%',
+    days: 45,
     description: 'Settles YES if any Employment Situation release (BLS) before expiration reports U-3 above 4.5%.',
     current_price: '0.3100',
     category: 'LABOR',
@@ -84,17 +88,21 @@ async function seed(db: NodePgDatabase<typeof schema>) {
     })
     .returning({ id: schema.users.id });
 
-  // markets has no unique constraint on title, so onConflictDoNothing would
-  // insert duplicates on re-seed; guard by title to keep the seed idempotent.
-  for (const market of SAMPLE_MARKETS) {
+  // Skip samples that are still trading, so the seed can be rerun to replace expired ones.
+  for (const { days, title, ...market } of SAMPLE_MARKETS) {
     const existing = await db
       .select({ id: schema.markets.id })
       .from(schema.markets)
-      .where(eq(schema.markets.title, market.title))
+      .where(and(eq(schema.markets.description, market.description), gt(schema.markets.expiration_date, new Date())))
       .limit(1);
-    if (existing.length === 0) {
-      await db.insert(schema.markets).values({ ...market, expiration_date: expiry, created_by_admin: admin.id });
-    }
+    if (existing.length > 0) continue;
+    const expiration = expiresIn(days);
+    await db.insert(schema.markets).values({
+      ...market,
+      title: `${title} by ${shortDate(expiration)}`,
+      expiration_date: expiration,
+      created_by_admin: admin.id,
+    });
   }
 
   console.log('Seed complete. Admin:', admin.id);

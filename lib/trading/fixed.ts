@@ -40,7 +40,11 @@ export const formatCents = (value: Cents): string => formatFixed(value, 2);
 /** For messages: $12,345.67 */
 export const formatUsd = (value: Cents): string =>
   `${value < 0n ? '-' : ''}$${formatCents(value < 0n ? -value : value).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
+export const formatSignedUsd = (value: Cents): string => `${value > 0n ? '+' : ''}${formatUsd(value)}`;
 export const formatScaled4 = (value: Scaled4): string => formatFixed(value, 4);
+
+/** A quantity without trailing zeros. */
+export const formatContracts = (value: Scaled4): string => formatScaled4(value).replace(/\.?0+$/, '');
 
 /** price * quantity in cents, rounded half away from zero. Used for P&L. */
 export function notional(price: Scaled4, quantity: Scaled4): Cents {

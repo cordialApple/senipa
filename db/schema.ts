@@ -18,6 +18,7 @@ export const riskEventTypeEnum = pgEnum('risk_event_type', [
   'ORDER_REJECTED',
   'ACCOUNT_HALTED',
   'ACCOUNT_RESET',
+  'MARKET_SETTLED',
 ]);
 
 export const users = pgTable('users', {

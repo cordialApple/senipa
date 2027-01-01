@@ -35,7 +35,7 @@ const settleAt = (marketId: string, outcome: 'YES' | 'NO') =>
     body: { market_id: marketId, outcome },
   });
 const report = async (token = trader.token) =>
-  (await callRoute<RiskReport & { events: Array<{ event_type: string; code: string | null }> }>(risk, '/api/risk', { token }))
+  (await callRoute<RiskReport & { events: Array<{ event_type: string; code: string | null; detail: string }> }>(risk, '/api/risk', { token }))
     .json;
 const expire = (marketId: string) =>
   rawQuery(`update markets set expiration_date = now() - interval '1 minute' where id = $1`, [marketId]);
@@ -178,6 +178,7 @@ describe('closing and settlement', () => {
     expect((await settleAt(market.id, 'NO')).json.trades_settled).toBe(2);
     expect((await getAccount(trader.userId)).cash_balance).toBe('10060.00');
     expect((await getAccount(other.userId)).cash_balance).toBe('9940.00');
+    expect((await report()).events[0]).toMatchObject({ event_type: 'MARKET_SETTLED', detail: 'Settled NO. Realized P&L +$60.00.' });
     expect((await settleAt(market.id, 'YES')).status).toBe(409);
     expect((await setMark(market.id, 0.5)).status).toBe(409);
   });

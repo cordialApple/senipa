@@ -1,9 +1,9 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
-import { accounts, markets, trades } from '@/db/schema';
+import { accounts, markets, riskEvents, trades } from '@/db/schema';
 import { lockAccount, revalue, type Tx } from './accounts';
 import { DomainError } from './errors';
-import { type Cents, formatCents, formatScaled4, parseScaled4, PRICE_ONE, type Scaled4 } from './fixed';
+import { type Cents, formatCents, formatScaled4, formatSignedUsd, parseScaled4, PRICE_ONE, type Scaled4 } from './fixed';
 import { pnl, type Side } from './valuation';
 
 async function lockActiveMarket(tx: Tx, marketId: string) {
@@ -82,6 +82,12 @@ export async function settleMarket(marketId: string, outcome: Side): Promise<num
         .set({ cash_balance: sql`${accounts.cash_balance} + ${formatCents(total)}::numeric` })
         .where(eq(accounts.user_id, userId))
         .returning();
+      await tx.insert(riskEvents).values({
+        user_id: userId,
+        market_id: marketId,
+        event_type: 'MARKET_SETTLED',
+        detail: `Settled ${outcome}. Realized P&L ${formatSignedUsd(total)}.`,
+      });
       await revalue(tx, account);
       settled += open.length;
     }
