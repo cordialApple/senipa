@@ -17,8 +17,7 @@ const BASE = 'http://localhost:3000';
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 const APP_TABLES = [
-  'performance_stats',
-  'funded_accounts',
+  'risk_events',
   'trades',
   'markets',
   'accounts',
@@ -103,7 +102,7 @@ export async function signupTrader(
 
 /**
  * Create an ADMIN user directly (signup only mints TRADERs) and return a valid
- * signed token for it. No account row — admins don't trade.
+ * signed token for it. No account row, admins don't trade.
  */
 export async function createAdmin(
   email = `admin-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`,
@@ -116,30 +115,22 @@ export async function createAdmin(
   return { token, userId: user.id, email };
 }
 
-/** Create an ACTIVE market via the real admin create route; returns the market row. */
+/** Create an active market through the real route. */
 export async function createMarket(
   adminToken: string,
-  overrides: Partial<{
-    title: string;
-    description: string;
-    current_price: number;
-    expiration_date: string;
-    category: string;
-  }> = {},
-): Promise<{ id: string; title: string; current_price: string; category: string }> {
+  overrides: Partial<{ title: string; price: number; category: string }> = {},
+): Promise<{ id: string; title: string }> {
   const { POST } = await import('@/app/api/markets/create/route');
-  const body = {
-    title: overrides.title ?? 'Will it rain tomorrow?',
-    description: overrides.description ?? 'A test market',
-    current_price: overrides.current_price ?? 0.5,
-    expiration_date: overrides.expiration_date ?? new Date(Date.now() + 86_400_000).toISOString(),
-    category: overrides.category ?? 'CRYPTO',
-  };
-  const { status, json } = await callRoute<{ id: string; title: string; current_price: string; category: string }>(
-    POST,
-    '/api/markets/create',
-    { token: adminToken, body },
-  );
+  const { status, json } = await callRoute<{ id: string; title: string }>(POST, '/api/markets/create', {
+    token: adminToken,
+    body: {
+      title: overrides.title ?? 'FOMC lowers the target range',
+      description: 'Test market',
+      price: overrides.price ?? 0.5,
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+      category: overrides.category ?? 'RATES',
+    },
+  });
   if (status !== 201) throw new Error(`createMarket failed (${status}): ${JSON.stringify(json)}`);
   return json;
 }

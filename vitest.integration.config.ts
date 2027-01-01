@@ -3,7 +3,7 @@ import { fileURLToPath } from 'url';
 
 // Integration ("flow-level") suite. Runs the REAL Next.js route handlers against
 // a REAL local Postgres (docker-compose db, DB_DRIVER=pg). All specs share one
-// database, so they run serially — never in parallel — and the shared setup
+// database, so they run serially, never in parallel, and the shared setup
 // file migrates + truncates before the suite.
 export default defineConfig({
   resolve: {

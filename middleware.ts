@@ -6,9 +6,9 @@ export async function middleware(request: NextRequest) {
 
   const isProtected =
     pathname.startsWith('/dashboard') ||
-    pathname.startsWith('/positions') ||
+    pathname.startsWith('/blotter') ||
     pathname.startsWith('/markets') ||
-    pathname.startsWith('/leaderboard') ||
+    pathname.startsWith('/risk') ||
     pathname.startsWith('/admin');
 
   if (!isProtected) return NextResponse.next();
@@ -29,6 +29,11 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/dashboard', request.url));
     }
 
+    // Administrators have no trading account to show.
+    if (payload.role === 'ADMIN' && !pathname.startsWith('/admin') && !pathname.startsWith('/markets')) {
+      return NextResponse.redirect(new URL('/admin', request.url));
+    }
+
     return NextResponse.next();
   } catch {
     return NextResponse.redirect(new URL('/login', request.url));
@@ -36,5 +41,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/positions/:path*', '/markets/:path*', '/leaderboard/:path*', '/admin/:path*'],
+  matcher: ['/dashboard/:path*', '/blotter/:path*', '/markets/:path*', '/risk/:path*', '/admin/:path*'],
 };

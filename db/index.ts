@@ -12,7 +12,7 @@ neonConfig.webSocketConstructor = ws;
 
 // The exported type is anchored to the neon-serverless variant. NodePgDatabase
 // is structurally compatible with NeonDatabase for every method used across the
-// codebase (select, insert, update, delete, transaction) — the only difference
+// codebase (select, insert, update, delete, transaction), the only difference
 // is in internal QueryResultHKT tags that do not affect call-site behaviour.
 type DbInstance = ReturnType<typeof drizzleNeon<typeof schema>>;
 

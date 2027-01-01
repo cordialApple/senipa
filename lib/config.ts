@@ -1,59 +1,48 @@
-/**
- * Evaluation configuration — read once at module load time from environment variables.
- * Defaults match the original hardcoded values so behaviour is unchanged when no env
- * vars are set.  If a variable IS set but is not a valid number, we throw immediately
- * so the problem is surfaced at startup rather than at runtime.
- */
+import { type Cents, parseCents } from '@/lib/trading/fixed';
 
-function parsePositive(envKey: string, fallback: number): number {
-  const raw = process.env[envKey];
-  if (raw === undefined || raw === '') return fallback;
-  const value = Number(raw);
-  if (isNaN(value) || value <= 0) {
-    throw new Error(
-      `[config] Invalid env var ${envKey}: expected a positive number, got "${raw}"`,
-    );
+export interface RiskConfig {
+  startingBalance: Cents;
+  drawdownLimit: Cents;
+  /** Largest max loss allowed in one market, in basis points of the capital base. */
+  marketLimitBps: bigint;
+  /** Largest combined max loss across all open positions, in basis points. */
+  grossLimitBps: bigint;
+}
+
+type Env = Record<string, string | undefined>;
+
+function dollars(env: Env, key: string, fallback: string): Cents {
+  const raw = env[key] || fallback;
+  let value: Cents;
+  try {
+    value = parseCents(raw);
+  } catch {
+    throw new Error(`[config] ${key} must be a dollar amount, got "${raw}"`);
   }
+  if (value <= 0n) throw new Error(`[config] ${key} must be greater than zero, got "${raw}"`);
   return value;
 }
 
-function parsePositiveInt(envKey: string, fallback: number): number {
-  const raw = process.env[envKey];
-  if (raw === undefined || raw === '') return fallback;
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(
-      `[config] Invalid env var ${envKey}: expected a positive integer, got "${raw}"`,
-    );
+function fractionBps(env: Env, key: string, fallback: string): bigint {
+  const raw = env[key] || fallback;
+  const bps = Math.round(Number(raw) * 10_000);
+  if (!Number.isFinite(bps) || bps <= 0 || bps > 10_000) {
+    throw new Error(`[config] ${key} must be in (0, 1], got "${raw}"`);
   }
-  return value;
+  return BigInt(bps);
 }
 
-function parsePct(envKey: string, fallback: number): number {
-  const raw = process.env[envKey];
-  if (raw === undefined || raw === '') return fallback;
-  const value = Number(raw);
-  if (isNaN(value) || value <= 0 || value > 1) {
-    throw new Error(
-      `[config] Invalid env var ${envKey}: expected a number in (0, 1], got "${raw}"`,
-    );
+export function parseRiskConfig(env: Env): RiskConfig {
+  const config = {
+    startingBalance: dollars(env, 'SIM_STARTING_BALANCE', '10000'),
+    drawdownLimit: dollars(env, 'RISK_DRAWDOWN_LIMIT', '500'),
+    marketLimitBps: fractionBps(env, 'RISK_MARKET_LIMIT_PCT', '0.20'),
+    grossLimitBps: fractionBps(env, 'RISK_GROSS_LIMIT_PCT', '0.50'),
+  };
+  if (config.marketLimitBps > config.grossLimitBps) {
+    throw new Error('[config] RISK_MARKET_LIMIT_PCT cannot exceed RISK_GROSS_LIMIT_PCT');
   }
-  return value;
+  return config;
 }
 
-/**
- * Evaluation parameters.  Override via environment variables; all are optional.
- *
- * EVAL_STARTING_BALANCE  – initial account balance in dollars   (default 10 000)
- * EVAL_PROFIT_TARGET     – profit required to pass evaluation    (default  1 000)
- * EVAL_MAX_DRAWDOWN      – maximum allowed drawdown in dollars   (default    500)
- * EVAL_MIN_TRADES        – minimum trades to pass evaluation     (default     10)
- * MAX_POSITION_PCT       – maximum position size as a fraction of balance (0, 1] (default 0.20)
- */
-export const evalConfig = {
-  STARTING_BALANCE: parsePositive('EVAL_STARTING_BALANCE', 10_000),
-  PROFIT_TARGET: parsePositive('EVAL_PROFIT_TARGET', 1_000),
-  MAX_DRAWDOWN: parsePositive('EVAL_MAX_DRAWDOWN', 500),
-  MIN_TRADES: parsePositiveInt('EVAL_MIN_TRADES', 10),
-  MAX_POSITION_PCT: parsePct('MAX_POSITION_PCT', 0.2),
-} as const;
+export const riskConfig = parseRiskConfig(process.env);

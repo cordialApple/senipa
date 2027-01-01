@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from './schema.ts';
 
-// Standalone script — does not reuse the global db singleton.
+// Standalone script, does not reuse the global db singleton.
 // Driver is selected by env so the same synthetic-data strategy can run
 // against a managed Neon database (default) or a plain Postgres in CI
 // (set DB_DRIVER=pg), where no Neon secret is available.
@@ -25,63 +25,46 @@ async function makeDb(): Promise<{ db: NodePgDatabase<typeof schema>; close: () 
   };
 }
 
-const sevenDaysFromNow = (): Date => {
-  const d = new Date();
-  d.setDate(d.getDate() + 7);
-  return d;
-};
+/** End of the next calendar quarter, so the sample markets are never already expired. */
+function settlementDate(now = new Date()): Date {
+  const quarter = Math.floor(now.getUTCMonth() / 3);
+  return new Date(Date.UTC(now.getUTCFullYear(), (quarter + 2) * 3, 0, 21));
+}
 
-const DEMO_MARKETS: Array<typeof schema.markets.$inferInsert> = [
+const expiry = settlementDate();
+const by = expiry.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+// Prices are illustrative and not sourced from any market.
+const SAMPLE_MARKETS: Array<Omit<typeof schema.markets.$inferInsert, 'created_by_admin' | 'expiration_date'>> = [
   {
-    title: 'Will the Fed cut rates in Q2 2026?',
-    description: 'Resolves YES if the Federal Reserve announces at least one rate cut at any FOMC meeting in Q2 2026.',
+    title: `FOMC Lowers Target Range by ${by}`,
+    description: 'Settles YES if the FOMC announces a lower federal funds target range by expiration.',
     current_price: '0.6200',
-    expiration_date: sevenDaysFromNow(),
-    category: 'FINANCE',
-    market_status: 'ACTIVE',
-    resolved_outcome: null,
-    // created_by_admin filled below after admin upsert
-    created_by_admin: '',
+    category: 'RATES',
   },
   {
-    title: 'Will BTC close above $80k on April 1, 2026?',
-    description: 'Resolves YES if Bitcoin\'s daily closing price on April 1, 2026 exceeds $80,000 USD on Coinbase.',
-    current_price: '0.4500',
-    expiration_date: sevenDaysFromNow(),
-    category: 'CRYPTO',
-    market_status: 'ACTIVE',
-    resolved_outcome: null,
-    created_by_admin: '',
+    title: `10-Year Treasury Yield Above 4.50% by ${by}`,
+    description: 'Settles YES if the 10-year constant maturity yield (Federal Reserve H.15) exceeds 4.50% on any day before expiration.',
+    current_price: '0.3500',
+    category: 'RATES',
   },
   {
-    title: 'Will Apple announce a new AI chip at WWDC 2026?',
-    description: 'Resolves YES if Apple announces a new silicon chip with a dedicated AI/ML engine at WWDC 2026.',
-    current_price: '0.7800',
-    expiration_date: sevenDaysFromNow(),
-    category: 'SCIENCE',
-    market_status: 'ACTIVE',
-    resolved_outcome: null,
-    created_by_admin: '',
+    title: `2s10s Treasury Curve Inverts by ${by}`,
+    description: 'Settles YES if the 10-year minus 2-year constant maturity spread (H.15) is negative on any day before expiration.',
+    current_price: '0.1200',
+    category: 'RATES',
   },
   {
-    title: 'Will the US unemployment rate exceed 5% in 2026?',
-    description: 'Resolves YES if any monthly BLS unemployment report for 2025 shows a rate above 5.0%.',
+    title: `CPI Above 3.0% YoY by ${by}`,
+    description: 'Settles YES if any CPI-U release (BLS, all items, NSA) before expiration exceeds 3.0% over 12 months.',
+    current_price: '0.4400',
+    category: 'INFLATION',
+  },
+  {
+    title: `Unemployment Rate Above 4.5% by ${by}`,
+    description: 'Settles YES if any Employment Situation release (BLS) before expiration reports U-3 above 4.5%.',
     current_price: '0.3100',
-    expiration_date: sevenDaysFromNow(),
-    category: 'FINANCE',
-    market_status: 'ACTIVE',
-    resolved_outcome: null,
-    created_by_admin: '',
-  },
-  {
-    title: 'Will OpenAI release GPT-5 before June 2026?',
-    description: 'Resolves YES if OpenAI publicly releases a model officially named GPT-5 before June 1, 2025.',
-    current_price: '0.5500',
-    expiration_date: sevenDaysFromNow(),
-    category: 'SCIENCE',
-    market_status: 'ACTIVE',
-    resolved_outcome: null,
-    created_by_admin: '',
+    category: 'LABOR',
   },
 ];
 
@@ -103,14 +86,14 @@ async function seed(db: NodePgDatabase<typeof schema>) {
 
   // markets has no unique constraint on title, so onConflictDoNothing would
   // insert duplicates on re-seed; guard by title to keep the seed idempotent.
-  for (const market of DEMO_MARKETS) {
+  for (const market of SAMPLE_MARKETS) {
     const existing = await db
       .select({ id: schema.markets.id })
       .from(schema.markets)
       .where(eq(schema.markets.title, market.title))
       .limit(1);
     if (existing.length === 0) {
-      await db.insert(schema.markets).values({ ...market, created_by_admin: admin.id });
+      await db.insert(schema.markets).values({ ...market, expiration_date: expiry, created_by_admin: admin.id });
     }
   }
 
