@@ -83,7 +83,7 @@ The integration suite truncates its database. Set `DATABASE_URL` to isolate it.
 | `RISK_GROSS_LIMIT_PCT` | `0.50` | Gross limit |
 | `RISK_DRAWDOWN_LIMIT` | `500` | Drawdown limit (USD) |
 
-Run `npm run db:migrate` before each deployment. Migration `0003_risk_limits` permanently drops `funded_accounts` and `performance_stats` and reassigns existing markets to `OTHER`.
+Production builds on Vercel apply migrations before building. Elsewhere, run `npm run db:migrate` before each deployment. Migration `0003_risk_limits` moves retired tables and fields to the `archive` schema.
 
 ## Limitations
 
